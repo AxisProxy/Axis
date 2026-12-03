@@ -15,6 +15,8 @@ import 'package:windows_notification/notification_message.dart';
 import 'localization.dart';
 import 'core_service.dart';
 import 'app_paths.dart';
+import 'theme/m3_theme.dart';
+import 'theme/m3_tokens.dart';
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -171,34 +173,8 @@ class _AxisAppState extends State<AxisApp> {
     }
   }
 
-  ThemeData _appTheme(Color seedColor, Brightness brightness) {
-    final base = ThemeData(
-      useMaterial3: true,
-      colorSchemeSeed: seedColor,
-      brightness: brightness,
-    );
-
-    return base.copyWith(
-      cardTheme: CardThemeData(
-        margin: const EdgeInsets.symmetric(vertical: 8),
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        clipBehavior: Clip.antiAlias,
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(220, 56),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.4),
-        ),
-      ),
-      snackBarTheme: SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
-      textTheme: GoogleFonts.robotoFlexTextTheme(base.textTheme),
-    );
-  }
+  ThemeData _appTheme(Color seedColor, Brightness brightness) =>
+      buildAxisM3Theme(seedColor, brightness);
 
   Widget _buildFirstRunWizard() {
     final cs = Theme.of(context).colorScheme;
@@ -316,7 +292,14 @@ class _AxisAppState extends State<AxisApp> {
   }
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) return MaterialApp(home: Scaffold(body: Center(child: CircularProgressIndicator())));
+    if (_isLoading) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: _appTheme(_seedColor, Brightness.light),
+        darkTheme: _appTheme(_seedColor, Brightness.dark),
+        home: const Scaffold(body: Center(child: CircularProgressIndicator())),
+      );
+    }
 
     if (_showFirstRunWizard) {
       return MaterialApp(
@@ -1239,53 +1222,87 @@ class _MainNavigationState extends State<MainNavigation> {
         if (didPop) return;
         await _hideWindowToTray();
       },
-      child: Scaffold(
-        backgroundColor: cs.surface,
-        body: Row(
-          children: [
-            NavigationRail(
-              selectedIndex: _selectedIndex,
-              labelType: NavigationRailLabelType.all,
-              backgroundColor: cs.surfaceContainerLow,
-              leading: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Icon(Icons.shield, size: 32, color: cs.primary),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompact = MdWindowSizeClass.fromWidth(constraints.maxWidth).isCompact;
+
+          final content = Container(
+            color: cs.surface,
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: MdWindowSizeClass.maxContentWidth),
+              child: AnimatedSwitcher(
+                duration: MdMotion.medium2,
+                switchInCurve: MdMotion.emphasizedDecelerate,
+                switchOutCurve: MdMotion.emphasizedAccelerate,
+                child: KeyedSubtree(
+                  key: ValueKey(_selectedIndex),
+                  child: _buildPage(cs),
+                ),
               ),
-              onDestinationSelected: (i) => setState(() => _selectedIndex = i),
-              destinations: [
-                NavigationRailDestination(
-                  icon: const Icon(Icons.shield_outlined),
-                  selectedIcon: const Icon(Icons.shield),
-                  label: Text(s.shieldLabel),
-                ),
-                NavigationRailDestination(
-                  icon: const Icon(Icons.lan_outlined),
-                  selectedIcon: const Icon(Icons.lan),
-                  label: Text(s.proxiesLabel),
-                ),
-                NavigationRailDestination(
-                  icon: const Icon(Icons.settings_outlined),
-                  selectedIcon: const Icon(Icons.settings),
-                  label: Text(s.settingsLabel),
-                ),
-              ],
             ),
-            Expanded(
-              child: Container(
-                color: cs.surface,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 280),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  child: KeyedSubtree(
-                    key: ValueKey(_selectedIndex),
-                    child: _buildPage(cs),
+          );
+
+          return Scaffold(
+            backgroundColor: cs.surface,
+            bottomNavigationBar: isCompact
+                ? NavigationBar(
+                    selectedIndex: _selectedIndex,
+                    onDestinationSelected: (i) => setState(() => _selectedIndex = i),
+                    destinations: [
+                      NavigationDestination(
+                        icon: const Icon(Icons.shield_outlined),
+                        selectedIcon: const Icon(Icons.shield),
+                        label: s.shieldLabel,
+                      ),
+                      NavigationDestination(
+                        icon: const Icon(Icons.lan_outlined),
+                        selectedIcon: const Icon(Icons.lan),
+                        label: s.proxiesLabel,
+                      ),
+                      NavigationDestination(
+                        icon: const Icon(Icons.settings_outlined),
+                        selectedIcon: const Icon(Icons.settings),
+                        label: s.settingsLabel,
+                      ),
+                    ],
+                  )
+                : null,
+            body: isCompact
+                ? content
+                : Row(
+                    children: [
+                      NavigationRail(
+                        selectedIndex: _selectedIndex,
+                        labelType: NavigationRailLabelType.all,
+                        leading: Padding(
+                          padding: const EdgeInsets.all(MdSpacing.sm),
+                          child: Icon(Icons.shield, size: 32, color: cs.primary),
+                        ),
+                        onDestinationSelected: (i) => setState(() => _selectedIndex = i),
+                        destinations: [
+                          NavigationRailDestination(
+                            icon: const Icon(Icons.shield_outlined),
+                            selectedIcon: const Icon(Icons.shield),
+                            label: Text(s.shieldLabel),
+                          ),
+                          NavigationRailDestination(
+                            icon: const Icon(Icons.lan_outlined),
+                            selectedIcon: const Icon(Icons.lan),
+                            label: Text(s.proxiesLabel),
+                          ),
+                          NavigationRailDestination(
+                            icon: const Icon(Icons.settings_outlined),
+                            selectedIcon: const Icon(Icons.settings),
+                            label: Text(s.settingsLabel),
+                          ),
+                        ],
+                      ),
+                      Expanded(child: content),
+                    ],
                   ),
-                ),
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -1718,7 +1735,7 @@ class _MainNavigationState extends State<MainNavigation> {
                 ? _proxyTypeFromLink(entry.link)
                 : (pingMs == 0 ? s.timedOut : '$pingMs ms'),
             style: TextStyle(
-              color: pingMs == 0 ? Colors.red : cs.onSurfaceVariant,
+              color: pingMs == 0 ? cs.error : cs.onSurfaceVariant,
               fontSize: 13,
             ),
           ),
@@ -1728,7 +1745,7 @@ class _MainNavigationState extends State<MainNavigation> {
               IconButton(
                 icon: Icon(
                   isFavorite ? Icons.star : Icons.star_border,
-                  color: isFavorite ? Colors.amber : cs.onSurfaceVariant,
+                  color: isFavorite ? cs.tertiary : cs.onSurfaceVariant,
                   size: 20,
                 ),
                 onPressed: () {
