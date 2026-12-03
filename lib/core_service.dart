@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:http/http.dart' as http;
+import 'package:yaml/yaml.dart';
 import 'app_paths.dart';
 
 class SubscriptionUpdateResult {
@@ -56,40 +57,70 @@ class SubscriptionGroup {
   });
 }
 
+class MihomoSelectorGroup {
+  final String name;
+  final String type;
+  final String? now;
+  final List<String> all;
+  final bool isSelectable;
+
+  const MihomoSelectorGroup({
+    required this.name,
+    required this.type,
+    required this.now,
+    required this.all,
+    required this.isSelectable,
+  });
+}
+
 class CoreSettings {
   final bool tunEnabled;
   final bool customDnsEnabled;
   final String dnsPrimary;
   final String dnsSecondary;
+  final String routingRules;
 
   const CoreSettings({
     this.tunEnabled = false,
     this.customDnsEnabled = false,
     this.dnsPrimary = '1.1.1.1',
     this.dnsSecondary = '8.8.8.8',
+    this.routingRules = '',
   });
 }
 
 class CoreService {
   static const String modeTun = 'TUN';
   static const String modeProxy = 'Просто прокси';
+  static const String _controllerBaseUrl = 'http://127.0.0.1:9090';
 
-  // Многие панели (Remnawave, Marzban и т.п.) отдают подписку только узнаваемым
-  // клиентам, а на неизвестный UA возвращают 403. С этим UA панель отдаёт
-  // base64-список vless://-ссылок (который мы умеем парсить) и заголовок Profile-Title.
-  static const Map<String, String> _subscriptionHeaders = {'User-Agent': 'v2rayN/6.45'};
+  // Запрашиваем подписку сначала с Clash/Mihomo UA (для YAML с селекторами),
+  // а если панель не отдаёт 200 или конфиг — делаем fallback на mihomo и v2rayN.
+  static const List<String> _subscriptionUserAgents = [
+    'clash-verge/v2.0.0',
+    'mihomo/1.19.0',
+    'v2rayN/6.45',
+  ];
 
   String currentMode = modeTun;
-  List<Map<String, String>> _serversData = []; 
+  List<Map<String, String>> _serversData = [];
   List<Map<String, dynamic>> _subscriptions = [];
   String? _selectedServerName;
   String? _selectedServerLink;
+  Map<String, String> _selectorSelections = {};
   Process? _mihomoProcess;
   StreamSubscription<String>? _mihomoStdoutSub;
   StreamSubscription<String>? _mihomoStderrSub;
+  bool _systemProxyEnabled = false;
   CoreSettings settings = const CoreSettings();
 
   String? get selectedServerName => _selectedServerName;
+  bool get isRunning => _mihomoProcess != null;
+  Map<String, String> get selectorSelections => Map.unmodifiable(_selectorSelections);
+
+  void applySelectorSelections(Map<String, String> selections) {
+    _selectorSelections = Map<String, String>.from(selections);
+  }
 
   // Директория данных выбирается централизованно (обычная %LOCALAPPDATA%\Axis
   // или, при запуске с -portable, папка рядом с программой).
@@ -120,11 +151,10 @@ class CoreService {
 
   Future<bool> initAndStart() async {
     debugPrint("Запуск ядра Mihomo...");
-    if (_selectedServerLink == null) {
-      final servers = await getServers();
-      if (servers.isNotEmpty) {
-        await selectServer(servers.first);
-      }
+    await getServerEntries();
+    if (_selectedServerLink == null && _serversData.isNotEmpty) {
+      _selectedServerName = _serversData.first['name'];
+      _selectedServerLink = _serversData.first['link'];
     }
     final generated = await _generateMihomoConfig();
     if (!generated) {
@@ -141,7 +171,7 @@ class CoreService {
   Future<void> stop() async {
     debugPrint("Остановка всех процессов ядра");
     await _killMihomoProcesses();
-    if (currentMode == modeProxy) {
+    if (_systemProxyEnabled || currentMode == modeProxy) {
       await _setWindowsSystemProxy(enabled: false);
     }
   }
@@ -158,8 +188,8 @@ class CoreService {
     await _killMihomoProcesses();
     _mihomoProcess = await Process.start(
       mihomoPath,
-      ['-f', configPath],
-      runInShell: true,
+      ['-d', axisPath, '-f', configPath],
+      runInShell: false,
     );
 
     _mihomoStdoutSub = _mihomoProcess?.stdout.transform(utf8.decoder).listen((data) {
@@ -169,8 +199,11 @@ class CoreService {
       debugPrint("[mihomo:err] $data");
     });
 
-    // Ждём, пока прокси начнёт принимать соединения
-    await _waitForProxyReady();
+    // Ждём, пока прокси начнёт принимать соединения, и применяем сохранённые селекторы
+    final ready = await _waitForProxyReady();
+    if (ready) {
+      await _applySavedSelectors();
+    }
   }
 
   Future<void> _killMihomoProcesses() async {
@@ -214,20 +247,69 @@ class CoreService {
   Future<bool> _generateMihomoConfig() async {
     final path = await _axisPath;
     final configFile = File(p.join(path, 'config.yaml'));
-    final proxyEntries = _buildProxyYamlFromLink(
-      _selectedServerLink,
-      _selectedServerName ?? "Axis-Proxy",
+    await _loadSubscriptions();
+
+    final useTun = currentMode == modeTun;
+    final customRules = _parseCustomRoutingRules(settings.routingRules);
+
+    final yamlSub = _subscriptions.cast<Map<String, dynamic>?>().firstWhere(
+      (s) => s != null && (s['format'] ?? '') == 'yaml' && (s['rawYaml'] ?? '').toString().trim().isNotEmpty,
+      orElse: () => null,
     );
-    if (proxyEntries == null || proxyEntries.trim().isEmpty) {
-      return false;
+
+    String proxiesSection = '';
+    String proxyGroupsSection = '';
+    String extraProviderSections = '';
+    String geoxSection = '''
+geodata-mode: true
+geo-auto-update: true
+geo-update-interval: 24
+geox-url:
+  geoip: "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat"
+  geosite: "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat"
+  mmdb: "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb"''';
+    String rulesSection;
+
+    if (yamlSub != null) {
+      final parsed = _extractYamlProviderSections(yamlSub['rawYaml'].toString());
+      if (parsed == null) return false;
+      proxiesSection = parsed.proxiesYaml;
+      proxyGroupsSection = parsed.groupsYaml;
+      extraProviderSections = parsed.extraSectionsYaml;
+      if (parsed.geoxYaml.isNotEmpty) {
+        geoxSection = parsed.geoxYaml;
+      }
+      final combinedRules = [...customRules, ...parsed.rules];
+      rulesSection = combinedRules.isEmpty
+          ? '  - MATCH,DIRECT'
+          : combinedRules.map((r) => '  - $r').join('\n');
+    } else {
+      final linkBuffer = StringBuffer();
+      final proxyNames = <String>[];
+      for (final item in _serversData) {
+        final name = (item['name'] ?? '').trim();
+        final link = (item['link'] ?? '').trim();
+        if (name.isEmpty || link.isEmpty) continue;
+        final yaml = _buildProxyYamlFromLink(link, name, forceName: true);
+        if (yaml != null && yaml.trim().isNotEmpty) {
+          linkBuffer.writeln(yaml);
+          proxyNames.add(name);
+        }
+      }
+      if (proxyNames.isEmpty) return false;
+      proxiesSection = 'proxies:\n${linkBuffer.toString().trimRight()}';
+      final groupItems = [...proxyNames.map((n) => '      - "${_escapeYaml(n)}"'), '      - DIRECT'].join('\n');
+      proxyGroupsSection = '''
+proxy-groups:
+  - name: "PROXY"
+    type: select
+    proxies:
+$groupItems''';
+      final normalizedCustom = customRules.map((r) => _replaceProxyAlias(r, 'PROXY')).toList();
+      final hasMatch = normalizedCustom.any((r) => r.toUpperCase().startsWith('MATCH,'));
+      final combined = hasMatch ? normalizedCustom : [...normalizedCustom, 'MATCH,PROXY'];
+      rulesSection = combined.map((r) => '  - $r').join('\n');
     }
-    final selectedTag = _selectedServerName ?? "Axis-Proxy";
-    final groupEntries = _selectedServerLink == null
-        ? '''
-      - DIRECT'''
-        : '''
-      - "$selectedTag"
-      - DIRECT''';
 
     final String configContent = '''
 mixed-port: 2080
@@ -237,15 +319,11 @@ log-level: info
 ipv6: false
 external-controller: 127.0.0.1:9090
 
-# Настройки ускорения трафика (оптимизировано для быстродействия)
 tcp-fast-open: true
 unified-delay: true
-global-client-fingerprint: chrome
-
-# Оптимизация соединений
 keep-alive-interval: 30
 find-process-mode: strict
-geodata-mode: true
+$geoxSection
 
 dns:
   enable: true
@@ -265,16 +343,10 @@ dns:
     - 223.5.5.5
     - 119.29.29.29
 
-proxies:
-$proxyEntries
-proxy-groups:
-  - name: "Axis-Auto"
-    type: select
-    proxies:
-$groupEntries
-rules:
-  - MATCH,Axis-Auto
-${settings.tunEnabled || currentMode == modeTun ? '''
+${proxiesSection.isNotEmpty ? '$proxiesSection\n' : ''}$proxyGroupsSection
+${extraProviderSections.isNotEmpty ? '$extraProviderSections\n' : ''}rules:
+$rulesSection
+${useTun ? '''
 tun:
   enable: true
   stack: system
@@ -285,8 +357,165 @@ tun:
 ''' : ''}
 ''';
     await configFile.writeAsString(configContent);
-    debugPrint("Конфиг с ускорением создан в ${configFile.path}");
+    debugPrint("Конфиг Mihomo создан в ${configFile.path}");
     return true;
+  }
+
+  List<String> _parseCustomRoutingRules(String raw) {
+    final out = <String>[];
+    for (final line in raw.split('\n')) {
+      var trimmed = line.trim();
+      if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
+      if (trimmed.startsWith('- ')) {
+        trimmed = trimmed.substring(2).trim();
+      }
+      if (trimmed.isNotEmpty) out.add(trimmed);
+    }
+    return out;
+  }
+
+  String _replaceProxyAlias(String rule, String targetGroup) {
+    final parts = rule.split(',');
+    if (parts.length < 2) return rule;
+    final last = parts.last.trim();
+    if (last.toLowerCase() == 'proxy' || last.toLowerCase() == 'axis-auto') {
+      parts[parts.length - 1] = targetGroup;
+      return parts.join(',');
+    }
+    return rule;
+  }
+
+  ({String proxiesYaml, String groupsYaml, String extraSectionsYaml, String geoxYaml, List<String> rules})?
+      _extractYamlProviderSections(String rawYaml) {
+    try {
+      final doc = loadYaml(rawYaml);
+      if (doc is! YamlMap) return null;
+      final proxies = doc['proxies'];
+      final proxyProviders = doc['proxy-providers'];
+      if ((proxies is! YamlList || proxies.isEmpty) && (proxyProviders is! YamlMap || proxyProviders.isEmpty)) {
+        return null;
+      }
+
+      final proxiesYaml = (proxies is YamlList && proxies.isNotEmpty)
+          ? 'proxies:\n${_yamlListToIndentedBlock(proxies)}'
+          : '';
+
+      final groups = doc['proxy-groups'];
+      final String groupsYaml;
+      if (groups is YamlList && groups.isNotEmpty) {
+        groupsYaml = 'proxy-groups:\n${_yamlListToIndentedBlock(groups)}';
+      } else {
+        final names = (proxies is YamlList ? proxies : const [])
+            .whereType<YamlMap>()
+            .map((m) => (m['name'] ?? '').toString())
+            .where((n) => n.isNotEmpty)
+            .toList();
+        final items = [...names.map((n) => '      - "${_escapeYaml(n)}"'), '      - DIRECT'].join('\n');
+        groupsYaml = '''
+proxy-groups:
+  - name: "PROXY"
+    type: select
+    proxies:
+$items''';
+      }
+
+      final extraBuf = StringBuffer();
+      for (final key in ['proxy-providers', 'rule-providers', 'sniffer', 'hosts']) {
+        final val = doc[key];
+        if (val is YamlMap && val.isNotEmpty) {
+          extraBuf.writeln('$key:');
+          _writeYamlValue(extraBuf, val, 2);
+        }
+      }
+
+      final geoxBuf = StringBuffer();
+      for (final key in ['geodata-mode', 'geo-auto-update', 'geo-update-interval', 'geox-url']) {
+        final val = doc[key];
+        if (val == null) continue;
+        if (val is YamlMap) {
+          geoxBuf.writeln('$key:');
+          _writeYamlValue(geoxBuf, val, 2);
+        } else {
+          geoxBuf.writeln('$key: ${_formatYamlScalar(val)}');
+        }
+      }
+
+      final rawRules = doc['rules'];
+      final rulesList = <String>[];
+      if (rawRules is YamlList) {
+        for (final r in rawRules) {
+          final s = r.toString().trim();
+          if (s.isNotEmpty) rulesList.add(s);
+        }
+      }
+      return (
+        proxiesYaml: proxiesYaml,
+        groupsYaml: groupsYaml,
+        extraSectionsYaml: extraBuf.toString().trimRight(),
+        geoxYaml: geoxBuf.toString().trimRight(),
+        rules: rulesList,
+      );
+    } catch (e) {
+      debugPrint('YAML provider parse error: $e');
+      return null;
+    }
+  }
+
+  String _yamlListToIndentedBlock(YamlList list) {
+    final buf = StringBuffer();
+    for (final item in list) {
+      _writeYamlListItem(buf, item, 2);
+    }
+    return buf.toString().trimRight();
+  }
+
+  void _writeYamlListItem(StringBuffer buf, dynamic item, int indent) {
+    final pad = ' ' * indent;
+    if (item is YamlMap || item is Map) {
+      final map = item as Map;
+      var first = true;
+      for (final entry in map.entries) {
+        final key = entry.key.toString();
+        final val = entry.value;
+        final prefix = first ? '$pad- ' : '$pad  ';
+        first = false;
+        if (val is Map || val is List) {
+          buf.writeln('$prefix$key:');
+          _writeYamlValue(buf, val, indent + 4);
+        } else {
+          buf.writeln('$prefix$key: ${_formatYamlScalar(val)}');
+        }
+      }
+    } else {
+      buf.writeln('$pad- ${_formatYamlScalar(item)}');
+    }
+  }
+
+  void _writeYamlValue(StringBuffer buf, dynamic val, int indent) {
+    final pad = ' ' * indent;
+    if (val is List) {
+      for (final item in val) {
+        _writeYamlListItem(buf, item, indent);
+      }
+    } else if (val is Map) {
+      for (final entry in val.entries) {
+        final k = entry.key.toString();
+        final v = entry.value;
+        if (v is Map || v is List) {
+          buf.writeln('$pad$k:');
+          _writeYamlValue(buf, v, indent + 2);
+        } else {
+          buf.writeln('$pad$k: ${_formatYamlScalar(v)}');
+        }
+      }
+    }
+  }
+
+  String _formatYamlScalar(dynamic val) {
+    if (val == null) return 'null';
+    if (val is bool || val is num) return val.toString();
+    final s = val.toString();
+    return '"${_escapeYaml(s)}"';
   }
 
 
@@ -301,44 +530,31 @@ tun:
       final customServers = await _loadCustomServers();
       await _loadSubscriptions();
       final subServers = _serversFromSubscriptions();
-      if (!await file.exists()) {
-        _serversData = [...subServers, ...customServers];
-        return _serversData
-            .map((e) => ServerEntry(
-                  name: e['name']!,
-                  link: e['link']!,
-                  isCustom: (e['source'] ?? 'custom') == 'custom',
-                  countryCode: _extractCountryCode(e['name']!),
-                  source: e['source'] ?? 'custom',
-                  subscriptionId: e['subscriptionId'],
-                ))
-            .toList();
-      }
-
-      final content = await file.readAsString();
-      String decoded = content;
-      
-      try {
-        if (!content.contains('://')) {
-          final normalized = base64.normalize(content.trim());
-          decoded = utf8.decode(base64.decode(normalized));
-        }
-      } catch (_) {}
-
-      final lines = decoded.split('\n').where((l) => l.contains('://')).toList();
-      
-      final legacySubServers = lines.map((link) {
-        String name = "Unknown Server";
+      List<Map<String, String>> legacySubServers = [];
+      if (await file.exists()) {
+        final content = await file.readAsString();
+        String decoded = content;
         try {
-          if (link.contains('#')) {
-            name = Uri.decodeComponent(link.split('#').last);
-          } else {
-            final uri = Uri.parse(link);
-            name = uri.host;
+          if (!content.contains('://')) {
+            final normalized = base64.normalize(content.trim());
+            decoded = utf8.decode(base64.decode(normalized));
           }
         } catch (_) {}
-        return {"name": name, "link": link, "source": "subscription", "subscriptionId": 'legacy'};
-      }).toList();
+
+        final lines = decoded.split('\n').where((l) => l.contains('://')).toList();
+        legacySubServers = lines.map((link) {
+          String name = "Unknown Server";
+          try {
+            if (link.contains('#')) {
+              name = Uri.decodeComponent(link.split('#').last);
+            } else {
+              final uri = Uri.parse(link);
+              name = uri.host;
+            }
+          } catch (_) {}
+          return {"name": name, "link": link, "source": "subscription", "subscriptionId": 'legacy'};
+        }).toList();
+      }
       _serversData = [...subServers, ...legacySubServers, ...customServers];
 
       if (_serversData.isNotEmpty) {
@@ -409,25 +625,27 @@ tun:
     return int.tryParse(value) ?? fallback;
     }
 
-  String? _buildProxyYamlFromLink(String? rawLink, String fallbackName) {
+  String? _buildProxyYamlFromLink(String? rawLink, String fallbackName, {bool forceName = false}) {
     if (rawLink == null || rawLink.isEmpty) return null;
     final link = rawLink.trim();
     final scheme = link.split('://').first.toLowerCase();
-    final name = _escapeYaml(_decodeRemarkFromLink(link).isNotEmpty ? _decodeRemarkFromLink(link) : fallbackName);
+    final remark = _decodeRemarkFromLink(link);
+    final name = _escapeYaml(forceName ? fallbackName : (remark.isNotEmpty ? remark : fallbackName));
 
     try {
       if (scheme == 'ss') {
         final uri = Uri.parse(link);
         final host = uri.host;
         final port = uri.port;
+        final rawUserInfo = uri.userInfo.isNotEmpty ? Uri.decodeComponent(uri.userInfo) : '';
         String method = '';
         String password = '';
-        if (uri.userInfo.contains(':')) {
-          final parts = uri.userInfo.split(':');
+        if (rawUserInfo.contains(':')) {
+          final parts = rawUserInfo.split(':');
           method = parts.first;
           password = parts.sublist(1).join(':');
-        } else if (uri.userInfo.isNotEmpty) {
-          final decoded = utf8.decode(base64.decode(base64.normalize(uri.userInfo)));
+        } else if (rawUserInfo.isNotEmpty) {
+          final decoded = utf8.decode(base64.decode(base64.normalize(rawUserInfo)));
           final creds = decoded.split(':');
           if (creds.length >= 2) {
             method = creds.first;
@@ -446,13 +664,14 @@ tun:
 
       if (scheme == 'trojan') {
         final uri = Uri.parse(link);
-        if (uri.host.isEmpty || uri.port <= 0 || uri.userInfo.isEmpty) return null;
+        final password = Uri.decodeComponent(uri.userInfo);
+        if (uri.host.isEmpty || uri.port <= 0 || password.isEmpty) return null;
         return '''
   - name: "$name"
     type: trojan
     server: ${uri.host}
     port: ${uri.port}
-    password: "${_escapeYaml(uri.userInfo)}"
+    password: "${_escapeYaml(password)}"
     udp: true
     sni: "${_escapeYaml(uri.queryParameters['sni'] ?? uri.host)}"
     skip-cert-verify: true''';
@@ -498,10 +717,20 @@ tun:
 
       if (scheme == 'vless') {
         final uri = Uri.parse(link);
-        if (uri.host.isEmpty || uri.port <= 0 || uri.userInfo.isEmpty) return null;
+        final uuid = Uri.decodeComponent(uri.userInfo);
+        if (uri.host.isEmpty || uri.port <= 0 || uuid.isEmpty) return null;
         final network = uri.queryParameters['type'] ?? 'tcp';
         final security = uri.queryParameters['security'] ?? '';
         final tlsEnabled = security == 'tls' || security == 'reality';
+        final flow = uri.queryParameters['flow'] ?? '';
+        final pbk = uri.queryParameters['pbk'] ?? '';
+        final sid = uri.queryParameters['sid'] ?? '';
+        final flowBlock = flow.isNotEmpty ? '\n    flow: "${_escapeYaml(flow)}"' : '';
+        final realityBlock = (security == 'reality' && pbk.isNotEmpty)
+            ? '''
+    reality-opts:
+      public-key: "${_escapeYaml(pbk)}"${sid.isNotEmpty ? '\n      short-id: "${_escapeYaml(sid)}"' : ''}'''
+            : '';
         final wsBlock = network == 'ws'
             ? '''
     ws-opts:
@@ -519,16 +748,12 @@ tun:
     type: vless
     server: ${uri.host}
     port: ${uri.port}
-    uuid: "${_escapeYaml(uri.userInfo)}"
+    uuid: "${_escapeYaml(uuid)}"
     udp: true
     network: ${_escapeYaml(network)}
     tls: $tlsEnabled
-    servername: "${_escapeYaml(uri.queryParameters['sni'] ?? uri.host)}"
-    flow: "${_escapeYaml(uri.queryParameters['flow'] ?? '')}"
-    client-fingerprint: chrome
-    reality-opts:
-      public-key: "${_escapeYaml(uri.queryParameters['pbk'] ?? '')}"
-      short-id: "${_escapeYaml(uri.queryParameters['sid'] ?? '')}"$wsBlock$grpcBlock''';
+    servername: "${_escapeYaml(uri.queryParameters['sni'] ?? uri.host)}"$flowBlock
+    client-fingerprint: chrome${realityBlock.isNotEmpty ? '\n$realityBlock' : ''}$wsBlock$grpcBlock''';
       }
     } catch (e) {
       debugPrint("Ошибка парсинга сервера: $e");
@@ -541,18 +766,18 @@ tun:
       return const SubscriptionUpdateResult(success: false);
     }
     try {
-      final response = await http.get(Uri.parse(url), headers: _subscriptionHeaders).timeout(const Duration(seconds: 15));
-      if (response.statusCode == 200 && response.body.isNotEmpty) {
-        final file = await _subFile;
-        await file.writeAsString(response.body.trim());
-        final servers = await getServers();
-        return SubscriptionUpdateResult(
-          success: true,
-          subscriptionName: _extractSubscriptionName(response, url),
-          serverCount: servers.length,
-        );
+      final fetched = await _fetchSubscriptionWithFallback(url, timeout: const Duration(seconds: 15));
+      if (fetched == null) {
+        return const SubscriptionUpdateResult(success: false);
       }
-      return const SubscriptionUpdateResult(success: false);
+      final file = await _subFile;
+      await file.writeAsString(fetched.response.body.trim());
+      final servers = await getServers();
+      return SubscriptionUpdateResult(
+        success: true,
+        subscriptionName: _extractSubscriptionName(fetched.response, url),
+        serverCount: servers.length,
+      );
     } catch (e) {
       debugPrint("Update error: $e");
       return const SubscriptionUpdateResult(success: false);
@@ -572,7 +797,7 @@ tun:
                 subscriptionId: (sub['id'] ?? '').toString(),
                 countryCode: _extractCountryCode((s['name'] ?? '').toString()),
               ))
-          .where((s) => s.name.isNotEmpty && s.link.isNotEmpty)
+          .where((s) => s.name.isNotEmpty)
           .toList();
       return SubscriptionGroup(
         id: (sub['id'] ?? '').toString(),
@@ -591,26 +816,31 @@ tun:
       return const SubscriptionUpdateResult(success: false);
     }
     try {
-      final response = await http.get(Uri.parse(url), headers: _subscriptionHeaders).timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.body.isEmpty) {
+      final fetched = await _fetchSubscriptionWithFallback(url, timeout: const Duration(seconds: 20));
+      if (fetched == null) {
         return const SubscriptionUpdateResult(success: false);
       }
-      final normalized = _decodeSubscriptionPayload(response.body);
-      final links = normalized.split('\n').where((l) => l.contains('://')).toList();
-      final servers = links.map((link) {
-        final name = _decodeRemarkFromLink(link).isNotEmpty ? _decodeRemarkFromLink(link) : (Uri.tryParse(link)?.host ?? 'Unknown');
-        return {'name': name, 'link': link};
-      }).toList();
-      if (servers.isEmpty) {
-        return const SubscriptionUpdateResult(success: false);
-      }
+
       await _loadSubscriptions();
-      final derivedName = customName?.trim().isNotEmpty == true ? customName!.trim() : _extractSubscriptionName(response, url);
+      final derivedName = customName?.trim().isNotEmpty == true
+          ? customName!.trim()
+          : _extractSubscriptionName(fetched.response, url);
       final id = DateTime.now().millisecondsSinceEpoch.toString();
-      _subscriptions.add({'id': id, 'name': derivedName, 'url': url, 'servers': servers});
+      _subscriptions.add({
+        'id': id,
+        'name': derivedName,
+        'url': url,
+        'format': fetched.parsed.format,
+        if (fetched.parsed.rawYaml != null) 'rawYaml': fetched.parsed.rawYaml,
+        'servers': fetched.parsed.servers,
+      });
       await _saveSubscriptions();
       await getServerEntries();
-      return SubscriptionUpdateResult(success: true, subscriptionName: derivedName, serverCount: servers.length);
+      return SubscriptionUpdateResult(
+        success: true,
+        subscriptionName: derivedName,
+        serverCount: fetched.parsed.servers.length,
+      );
     } catch (e) {
       debugPrint('Add subscription error: $e');
       return const SubscriptionUpdateResult(success: false);
@@ -648,25 +878,82 @@ tun:
       return const SubscriptionUpdateResult(success: false);
     }
     try {
-      final response = await http.get(Uri.parse(url), headers: _subscriptionHeaders).timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || response.body.isEmpty) {
-        return const SubscriptionUpdateResult(success: false);
+      final fetched = await _fetchSubscriptionWithFallback(url, timeout: const Duration(seconds: 20));
+      if (fetched == null) return const SubscriptionUpdateResult(success: false);
+      sub['format'] = fetched.parsed.format;
+      if (fetched.parsed.rawYaml != null) {
+        sub['rawYaml'] = fetched.parsed.rawYaml;
+      } else {
+        sub.remove('rawYaml');
       }
-      final normalized = _decodeSubscriptionPayload(response.body);
-      final links = normalized.split('\n').where((l) => l.contains('://')).toList();
-      final servers = links.map((link) {
-        final name = _decodeRemarkFromLink(link).isNotEmpty ? _decodeRemarkFromLink(link) : (Uri.tryParse(link)?.host ?? 'Unknown');
-        return {'name': name, 'link': link};
-      }).toList();
-      if (servers.isEmpty) return const SubscriptionUpdateResult(success: false);
-      sub['servers'] = servers;
+      sub['servers'] = fetched.parsed.servers;
       await _saveSubscriptions();
       await getServerEntries();
-      return SubscriptionUpdateResult(success: true, subscriptionName: (sub['name'] ?? '').toString(), serverCount: servers.length);
+      return SubscriptionUpdateResult(
+        success: true,
+        subscriptionName: (sub['name'] ?? '').toString(),
+        serverCount: fetched.parsed.servers.length,
+      );
     } catch (e) {
       debugPrint('Refresh subscription error: $e');
       return const SubscriptionUpdateResult(success: false);
     }
+  }
+
+  Future<({http.Response response, ({String format, String? rawYaml, List<Map<String, String>> servers}) parsed})?>
+      _fetchSubscriptionWithFallback(String url, {required Duration timeout}) async {
+    final uri = Uri.parse(url);
+    for (final ua in _subscriptionUserAgents) {
+      try {
+        final response = await http.get(uri, headers: {'User-Agent': ua}).timeout(timeout);
+        if (response.statusCode != 200 || response.body.trim().isEmpty) {
+          debugPrint('Subscription fetch ($ua) status=${response.statusCode}');
+          continue;
+        }
+        final parsed = _parseSubscriptionBody(response.body);
+        if (parsed != null) {
+          return (response: response, parsed: parsed);
+        }
+        debugPrint('Subscription parse failed for UA=$ua');
+      } catch (e) {
+        debugPrint('Subscription fetch error ($ua): $e');
+      }
+    }
+    return null;
+  }
+
+  ({String format, String? rawYaml, List<Map<String, String>> servers})? _parseSubscriptionBody(String body) {
+    // 1. Пробуем распарсить как Mihomo/Clash YAML (с proxies / proxy-groups / proxy-providers).
+    try {
+      final doc = loadYaml(body);
+      if (doc is YamlMap && (doc['proxies'] is YamlList || doc['proxy-providers'] is YamlMap)) {
+        final servers = <Map<String, String>>[];
+        if (doc['proxies'] is YamlList) {
+          for (final item in doc['proxies'] as YamlList) {
+            if (item is YamlMap) {
+              final name = (item['name'] ?? '').toString().trim();
+              if (name.isNotEmpty) {
+                servers.add({'name': name, 'link': ''});
+              }
+            }
+          }
+        }
+        if (servers.isNotEmpty || (doc['proxy-groups'] is YamlList && (doc['proxy-groups'] as YamlList).isNotEmpty)) {
+          return (format: 'yaml', rawYaml: body, servers: servers);
+        }
+      }
+    } catch (_) {}
+
+    // 2. Иначе парсим как обычный/base64-список ссылок.
+    final normalized = _decodeSubscriptionPayload(body);
+    final links = normalized.split('\n').where((l) => l.contains('://')).toList();
+    final servers = links.map((link) {
+      final remark = _decodeRemarkFromLink(link);
+      final name = remark.isNotEmpty ? remark : (Uri.tryParse(link)?.host ?? 'Unknown');
+      return {'name': name, 'link': link};
+    }).toList();
+    if (servers.isEmpty) return null;
+    return (format: 'links', rawYaml: null, servers: servers);
   }
 
   String _decodeSubscriptionPayload(String content) {
@@ -775,12 +1062,15 @@ tun:
           return value;
         }
       }
-      // Без префикса: пробуем как base64, иначе берём как есть (plain title).
-      try {
-        return utf8.decode(base64.decode(base64.normalize(value)));
-      } catch (_) {
-        return value;
+      // Без префикса: декодируем только если это строгое base64 (длина >= 8 и кратна 4).
+      if (RegExp(r'^[A-Za-z0-9+/]+={0,2}$').hasMatch(value) && value.length >= 8 && value.length % 4 == 0) {
+        try {
+          return utf8.decode(base64.decode(value));
+        } catch (_) {
+          return value;
+        }
       }
+      return value;
     }
     final contentDisposition = response.headers['content-disposition'] ?? '';
     final fileNameMatch = RegExp(r'filename="?([^";]+)"?', caseSensitive: false).firstMatch(contentDisposition);
@@ -1002,13 +1292,9 @@ tun:
       final sw = Stopwatch()..start();
       try {
         final socket = await Socket.connect(host, port, timeout: const Duration(seconds: 3));
-        await socket.close();
         sw.stop();
-        final latency = sw.elapsedMilliseconds;
-        // Filter out unrealistic low values (less than 5ms for remote servers)
-        if (latency >= 5) {
-          results.add(latency);
-        }
+        socket.destroy();
+        results.add(sw.elapsedMilliseconds);
       } catch (_) {
         results.add(null);
       }
@@ -1083,16 +1369,18 @@ tun:
         Uri.parse('https://ipwho.is/'),
       ];
       for (final api in apis) {
-        final req = await client.getUrl(api).timeout(const Duration(seconds: 4));
-        final res = await req.close().timeout(const Duration(seconds: 5));
-        if (res.statusCode != 200) {
-          continue;
-        }
-        final body = (await utf8.decoder.bind(res).join()).trim();
-        final parsed = _parseIpFromApiBody(body);
-        if (parsed != null) {
-          return parsed;
-        }
+        try {
+          final req = await client.getUrl(api).timeout(const Duration(seconds: 4));
+          final res = await req.close().timeout(const Duration(seconds: 5));
+          if (res.statusCode != 200) {
+            continue;
+          }
+          final body = (await utf8.decoder.bind(res).join()).trim();
+          final parsed = _parseIpFromApiBody(body);
+          if (parsed != null) {
+            return parsed;
+          }
+        } catch (_) {}
       }
       return null;
     } catch (_) {
@@ -1195,8 +1483,144 @@ tun:
         await Process.run('reg', ['add', key, '/v', 'ProxyServer', '/t', 'REG_SZ', '/d', '127.0.0.1:2080', '/f']);
         await Process.run('reg', ['add', key, '/v', 'ProxyOverride', '/t', 'REG_SZ', '/d', '<local>', '/f']);
       }
+      _systemProxyEnabled = enabled;
+      // Уведомляем WinINet об изменении настроек прокси, чтобы браузеры подхватили сразу.
+      await Process.run('powershell', [
+        '-NoProfile',
+        '-Command',
+        r'Add-Type -TypeDefinition "using System;using System.Runtime.InteropServices;public class WinInet{[DllImport(\"wininet.dll\",SetLastError=true)]public static extern bool InternetSetOption(IntPtr hInternet,int dwOption,IntPtr lpBuffer,int dwBufferLength);}";[WinInet]::InternetSetOption([IntPtr]::Zero,39,[IntPtr]::Zero,0);[WinInet]::InternetSetOption([IntPtr]::Zero,37,[IntPtr]::Zero,0);',
+      ]);
     } catch (e) {
       debugPrint('Не удалось изменить системный прокси: $e');
+    }
+  }
+
+  /// Возвращает список селекторов Mihomo: при запущенном ядре — живое состояние
+  /// с external-controller (127.0.0.1:9090), иначе — из локального конфига провайдера.
+  Future<List<MihomoSelectorGroup>> getSelectors() async {
+    if (isRunning) {
+      try {
+        final res = await http
+            .get(Uri.parse('$_controllerBaseUrl/proxies'))
+            .timeout(const Duration(seconds: 2));
+        if (res.statusCode == 200) {
+          final decoded = jsonDecode(res.body);
+          if (decoded is Map<String, dynamic> && decoded['proxies'] is Map) {
+            final proxies = decoded['proxies'] as Map<String, dynamic>;
+            const groupTypes = {'Selector', 'URLTest', 'Fallback', 'LoadBalance'};
+            final out = <MihomoSelectorGroup>[];
+            for (final entry in proxies.entries) {
+              if (entry.key == 'GLOBAL') continue;
+              final val = entry.value;
+              if (val is! Map<String, dynamic>) continue;
+              final type = (val['type'] ?? '').toString();
+              if (!groupTypes.contains(type)) continue;
+              final all = (val['all'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
+              final now = val['now']?.toString();
+              out.add(MihomoSelectorGroup(
+                name: entry.key,
+                type: type,
+                now: now,
+                all: all,
+                isSelectable: type == 'Selector',
+              ));
+            }
+            if (out.isNotEmpty) return out;
+          }
+        }
+      } catch (_) {}
+    }
+
+    await _loadSubscriptions();
+    final yamlSub = _subscriptions.cast<Map<String, dynamic>?>().firstWhere(
+      (s) => s != null && (s['format'] ?? '') == 'yaml' && (s['rawYaml'] ?? '').toString().trim().isNotEmpty,
+      orElse: () => null,
+    );
+
+    if (yamlSub != null) {
+      try {
+        final doc = loadYaml(yamlSub['rawYaml'].toString());
+        if (doc is YamlMap && doc['proxy-groups'] is YamlList) {
+          final groups = doc['proxy-groups'] as YamlList;
+          final out = <MihomoSelectorGroup>[];
+          for (final g in groups) {
+            if (g is! YamlMap) continue;
+            final name = (g['name'] ?? '').toString();
+            final rawType = (g['type'] ?? 'select').toString();
+            final all = (g['proxies'] as YamlList? ?? YamlList()).map((e) => e.toString()).toList();
+            if (name.isEmpty) continue;
+            final savedNow = _selectorSelections[name];
+            out.add(MihomoSelectorGroup(
+              name: name,
+              type: rawType,
+              now: (savedNow != null && all.contains(savedNow)) ? savedNow : (all.isNotEmpty ? all.first : null),
+              all: all,
+              isSelectable: rawType == 'select',
+            ));
+          }
+          if (out.isNotEmpty) return out;
+        }
+      } catch (_) {}
+    }
+
+    final entries = await getServerEntries();
+    if (entries.isEmpty) return const [];
+    final allNames = [...entries.map((e) => e.name), 'DIRECT'];
+    final savedNow = _selectorSelections['PROXY'];
+    return [
+      MihomoSelectorGroup(
+        name: 'PROXY',
+        type: 'select',
+        now: (savedNow != null && allNames.contains(savedNow)) ? savedNow : allNames.first,
+        all: allNames,
+        isSelectable: true,
+      ),
+    ];
+  }
+
+  /// Переключает узел внутри селектора: сохраняет выбор и при активном ядре
+  /// применяет на лету через Mihomo API без перезапуска процесса.
+  Future<bool> selectInSelector(String groupName, String nodeName) async {
+    _selectorSelections[groupName] = nodeName;
+    if (!isRunning) return true;
+    try {
+      final encodedGroup = Uri.encodeComponent(groupName);
+      final res = await http
+          .put(
+            Uri.parse('$_controllerBaseUrl/proxies/$encodedGroup'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'name': nodeName}),
+          )
+          .timeout(const Duration(seconds: 3));
+      return res.statusCode == 204 || res.statusCode == 200;
+    } catch (e) {
+      debugPrint('Selector switch failed ($groupName -> $nodeName): $e');
+      return false;
+    }
+  }
+
+  Future<void> _applySavedSelectors() async {
+    for (final entry in _selectorSelections.entries) {
+      await selectInSelector(entry.key, entry.value);
+    }
+  }
+
+  /// Замеряет задержку узла через Mihomo external-controller (при запущенном ядре).
+  Future<int?> testProxyDelay(String proxyName) async {
+    if (!isRunning) return null;
+    try {
+      final encoded = Uri.encodeComponent(proxyName);
+      final res = await http
+          .get(Uri.parse('$_controllerBaseUrl/proxies/$encoded/delay?timeout=4000&url=http://www.gstatic.com/generate_204'))
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode != 200) return 0;
+      final data = jsonDecode(res.body);
+      if (data is Map<String, dynamic> && data['delay'] is num) {
+        return (data['delay'] as num).toInt();
+      }
+      return 0;
+    } catch (_) {
+      return 0;
     }
   }
 }

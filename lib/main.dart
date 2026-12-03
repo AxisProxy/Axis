@@ -60,6 +60,7 @@ class _AxisAppState extends State<AxisApp> {
   String _hotkeyToggleConnection = '';
   String _hotkeyToggleWindow = '';
   String _routingRules = '';
+  Map<String, String> _selectorSelections = {};
   // Путь к exe, для которого уже прописан AUMID уведомлений в реестре.
   // Пусто = первый запуск (регистрация ещё не выполнялась).
   String _notifyRegisteredExePath = '';
@@ -105,6 +106,10 @@ class _AxisAppState extends State<AxisApp> {
           _hotkeyToggleConnection = data['hotkeyToggleConnection'] ?? '';
           _hotkeyToggleWindow = data['hotkeyToggleWindow'] ?? '';
           _routingRules = data['routingRules'] ?? '';
+          final rawSelectors = data['selectorSelections'];
+          if (rawSelectors is Map) {
+            _selectorSelections = rawSelectors.map((k, v) => MapEntry(k.toString(), v.toString()));
+          }
           _notifyRegisteredExePath = data['notifyRegisteredExePath'] ?? '';
         });
         await _loadWindowsAccentColor();
@@ -163,6 +168,7 @@ class _AxisAppState extends State<AxisApp> {
         'hotkeyToggleConnection': _hotkeyToggleConnection,
         'hotkeyToggleWindow': _hotkeyToggleWindow,
         'routingRules': _routingRules,
+        'selectorSelections': _selectorSelections,
         'notifyRegisteredExePath': _notifyRegisteredExePath,
       };
       await file.writeAsString(jsonEncode(data));
@@ -356,6 +362,7 @@ class _AxisAppState extends State<AxisApp> {
           'hotkeyToggleConnection': _hotkeyToggleConnection,
           'hotkeyToggleWindow': _hotkeyToggleWindow,
           'routingRules': _routingRules,
+          'selectorSelections': _selectorSelections,
           'notifyRegisteredExePath': _notifyRegisteredExePath,
         },
         onConfigChange: (newConfig) {
@@ -378,6 +385,9 @@ class _AxisAppState extends State<AxisApp> {
             _hotkeyToggleConnection = newConfig['hotkeyToggleConnection'] ?? _hotkeyToggleConnection;
             _hotkeyToggleWindow = newConfig['hotkeyToggleWindow'] ?? _hotkeyToggleWindow;
             _routingRules = newConfig['routingRules'] ?? _routingRules;
+            if (newConfig['selectorSelections'] is Map) {
+              _selectorSelections = Map<String, String>.from(newConfig['selectorSelections'] as Map);
+            }
             _notifyRegisteredExePath = newConfig['notifyRegisteredExePath'] ?? _notifyRegisteredExePath;
           });
           _saveFullConfig();
@@ -675,7 +685,14 @@ class _MainNavigationState extends State<MainNavigation> {
       customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
       dnsPrimary: widget.config['dnsPrimary'] ?? '1.1.1.1',
       dnsSecondary: widget.config['dnsSecondary'] ?? '8.8.8.8',
+      routingRules: widget.config['routingRules'] ?? '',
     ));
+    final rawSelections = widget.config['selectorSelections'];
+    if (rawSelections is Map) {
+      _coreService.applySelectorSelections(
+        rawSelections.map((k, v) => MapEntry(k.toString(), v.toString())),
+      );
+    }
     _startAutoUpdateTask();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initializeBackgroundServices();
@@ -1173,25 +1190,20 @@ class _MainNavigationState extends State<MainNavigation> {
         }
       }
       if (_selectedServer == null) {
-        final available = await _coreService.getServers();
-        if (available.isEmpty) {
+        final selectors = await _coreService.getSelectors();
+        if (selectors.isEmpty) {
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(s.noServersAdded)),
           );
           return;
         }
-        final fallbackServer = available.first;
-        final selected = await _coreService.selectServer(fallbackServer);
-        if (!selected) {
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(s.unsupportedServerFormat)),
-          );
-          return;
+        final firstGroup = selectors.first;
+        final initialNode = firstGroup.now ?? (firstGroup.all.isNotEmpty ? firstGroup.all.first : null);
+        if (initialNode != null) {
+          _selectedServer = initialNode;
+          _emitConfigChange({...widget.config, 'selectedServer': initialNode});
         }
-        _selectedServer = fallbackServer;
-        _emitConfigChange({...widget.config, 'selectedServer': fallbackServer});
       }
       setState(() => _isConnected = true);
       final started = await _coreService.initAndStart();
@@ -1201,6 +1213,8 @@ class _MainNavigationState extends State<MainNavigation> {
           _isConnected = false;
           _ipInfo = IpInfo(s.disconnected, null);
         });
+        await _updateTrayMenu();
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(s.connectFailed)),
         );
@@ -1542,6 +1556,112 @@ class _MainNavigationState extends State<MainNavigation> {
     ),
   );
 
+  Future<void> _selectInSelector(MihomoSelectorGroup group, String nodeName) async {
+    if (!group.isSelectable) return;
+    final ok = await _coreService.selectInSelector(group.name, nodeName);
+    if (!mounted || !ok) return;
+    setState(() => _selectedServer = nodeName);
+    _emitConfigChange({
+      ...widget.config,
+      'selectedServer': nodeName,
+      'selectorSelections': _coreService.selectorSelections,
+    });
+    if (_isConnected) {
+      final previousIp = _ipInfo.ip;
+      IpInfo? latest;
+      for (int i = 0; i < 6; i++) {
+        final candidate = await _coreService.fetchPublicIP();
+        if (!mounted) return;
+        final candidateIp = candidate.ip.trim();
+        if (candidateIp.isNotEmpty && candidateIp != '...' && previousIp.trim() != candidateIp) {
+          latest = candidate;
+          break;
+        }
+        latest = candidate;
+        await Future.delayed(const Duration(milliseconds: 300));
+      }
+      if (!mounted) return;
+      setState(() => _ipInfo = latest ?? _ipInfo);
+    }
+  }
+
+  Widget _selectorGroupCard(MihomoSelectorGroup group, ColorScheme cs) {
+    final favorites = widget.config['favorites'] as List<String>? ?? [];
+    final nodes = [...group.all];
+    if (_showFavoritesOnly) {
+      nodes.retainWhere((n) => favorites.contains(n));
+    }
+    if (nodes.isEmpty) return const SizedBox.shrink();
+    if (_sortByPing) {
+      nodes.sort((a, b) => (_pingByServer[a] ?? 999999).compareTo(_pingByServer[b] ?? 999999));
+    }
+    return Card(
+      elevation: 2,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: CustomExpansionTile(
+        initiallyExpanded: true,
+        title: Text(group.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text('${group.type}${group.now != null ? ' • ${_displayServerNameFromRaw(group.now!)}' : ''}'),
+        children: nodes.map((node) {
+          final isSelected = group.now == node;
+          final pingMs = _pingByServer[node];
+          final isFavorite = favorites.contains(node);
+          return Card(
+            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            elevation: isSelected ? 2 : 0,
+            color: isSelected ? cs.primaryContainer : cs.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              leading: Icon(
+                group.isSelectable ? Icons.public : Icons.auto_awesome_rounded,
+                size: 26,
+              ),
+              title: Text(
+                _displayServerNameFromRaw(node),
+                style: TextStyle(fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500),
+              ),
+              subtitle: pingMs == null
+                  ? null
+                  : Text(
+                      pingMs == 0 ? s.timedOut : '$pingMs ms',
+                      style: TextStyle(color: pingMs == 0 ? Colors.red : cs.onSurfaceVariant, fontSize: 13),
+                    ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: Icon(
+                      isFavorite ? Icons.star : Icons.star_border,
+                      color: isFavorite ? Colors.amber : cs.onSurfaceVariant,
+                      size: 20,
+                    ),
+                    onPressed: () {
+                      final newFavorites = List<String>.from(favorites);
+                      if (isFavorite) {
+                        newFavorites.remove(node);
+                      } else {
+                        newFavorites.add(node);
+                      }
+                      _emitConfigChange({...widget.config, 'favorites': newFavorites});
+                    },
+                  ),
+                  AnimatedOpacity(
+                    duration: const Duration(milliseconds: 200),
+                    opacity: isSelected ? 1 : 0,
+                    child: Icon(Icons.check_circle, color: cs.primary, size: 20),
+                  ),
+                ],
+              ),
+              onTap: group.isSelectable ? () => _selectInSelector(group, node) : null,
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
   Widget _servers(ColorScheme cs) => FutureBuilder<List<SubscriptionGroup>>(
     future: _coreService.getSubscriptionGroups(),
     builder: (context, snap) {
@@ -1599,33 +1719,38 @@ class _MainNavigationState extends State<MainNavigation> {
               future: customFuture,
               builder: (context, customSnap) {
                 final customList = (customSnap.data ?? const <ServerEntry>[]).where((e) => e.source == 'custom').toList();
-                final hasAnyServers = customList.isNotEmpty || groups.any((g) => g.servers.isNotEmpty);
-                if (!hasAnyServers) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.cloud_off_rounded, size: 56, color: cs.onSurface.withValues(alpha: 0.3)),
-                          const SizedBox(height: 16),
-                          Text(
-                            s.noServersHint,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 16,
-                              color: cs.onSurface.withValues(alpha: 0.4),
-                            ),
+                return FutureBuilder<List<MihomoSelectorGroup>>(
+                  future: _coreService.getSelectors(),
+                  builder: (context, selSnap) {
+                    final selectors = selSnap.data ?? const <MihomoSelectorGroup>[];
+                    final hasAnyServers = selectors.isNotEmpty || customList.isNotEmpty || groups.any((g) => g.servers.isNotEmpty);
+                    if (!hasAnyServers) {
+                      return Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.cloud_off_rounded, size: 56, color: cs.onSurface.withValues(alpha: 0.3)),
+                              const SizedBox(height: 16),
+                              Text(
+                                s.noServersHint,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  color: cs.onSurface.withValues(alpha: 0.4),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                  );
-                }
-                return ListView(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                  children: [
-                    ...groups.map((group) {
+                        ),
+                      );
+                    }
+                    return ListView(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                      children: [
+                        ...selectors.map((g) => _selectorGroupCard(g, cs)),
+                        ...groups.map((group) {
                       final list = [...group.servers];
                       if (_showFavoritesOnly) {
                         list.retainWhere((e) => favorites.contains(e.name));
@@ -1670,14 +1795,14 @@ class _MainNavigationState extends State<MainNavigation> {
                         ),
                       );
                     }),
-                    if (customList.isNotEmpty)
+                      if (customList.isNotEmpty)
                       Card(
                         elevation: 2,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: CustomExpansionTile(
-                          initiallyExpanded: true,
+                          initiallyExpanded: false,
                           childrenPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           title: Text(s.customServers),
                           subtitle: Text('${customList.length} ${s.proxiesCount}'),
@@ -1685,6 +1810,8 @@ class _MainNavigationState extends State<MainNavigation> {
                         ),
                       ),
                   ],
+                );
+                  },
                 );
               },
             ),
@@ -2038,31 +2165,37 @@ class _MainNavigationState extends State<MainNavigation> {
 
   void _openSettingsPage(String title, IconData icon, List<Widget> Function(ColorScheme) childrenBuilder) {
     Navigator.of(context).push(MaterialPageRoute(
-      builder: (context) {
-        final pageCs = Theme.of(context).colorScheme;
+      builder: (routeContext) {
         return StatefulBuilder(
-          builder: (context, setPageState) {
-            _settingsPageRefresh = () => setPageState(() {});
+          builder: (pageContext, setPageState) {
+            final pageCs = Theme.of(pageContext).colorScheme;
+            _settingsPageRefresh = () {
+              if (pageContext.mounted) {
+                setPageState(() {});
+              }
+            };
             return Scaffold(
-            backgroundColor: pageCs.surface,
-            appBar: AppBar(
-              title: Row(
-                children: [
-                  Icon(icon, color: pageCs.primary),
-                  const SizedBox(width: 12),
-                  Text(title),
-                ],
+              backgroundColor: pageCs.surface,
+              appBar: AppBar(
+                title: Row(
+                  children: [
+                    Icon(icon, color: pageCs.primary),
+                    const SizedBox(width: 12),
+                    Text(title),
+                  ],
+                ),
               ),
-            ),
-            body: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-              children: childrenBuilder(pageCs),
-            ),
-          );
+              body: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                children: childrenBuilder(pageCs),
+              ),
+            );
           },
         );
       },
-    ));
+    )).whenComplete(() {
+      _settingsPageRefresh = null;
+    });
   }
 
   List<Widget> _networkSettings(ColorScheme cs) => [
@@ -2075,12 +2208,13 @@ class _MainNavigationState extends State<MainNavigation> {
         onChanged: (v) {
           if (_isConnected || v == null) return;
           _coreService.currentMode = v;
-          final tunEnabled = v == CoreService.modeTun ? true : (widget.config['tunEnabled'] ?? false);
+          final tunEnabled = v == CoreService.modeTun;
           _coreService.applySettings(CoreSettings(
             tunEnabled: tunEnabled,
             customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
             dnsPrimary: _dnsPrimaryController.text.trim(),
             dnsSecondary: _dnsSecondaryController.text.trim(),
+            routingRules: widget.config['routingRules'] ?? '',
           ));
           _emitConfigChange({...widget.config, 'proxyMode': v, 'tunEnabled': tunEnabled});
         },
@@ -2574,7 +2708,15 @@ class _MainNavigationState extends State<MainNavigation> {
           ),
           FilledButton(
             onPressed: () {
-              _emitConfigChange({...widget.config, 'routingRules': controller.text});
+              final nextRules = controller.text;
+              _coreService.applySettings(CoreSettings(
+                tunEnabled: widget.config['tunEnabled'] ?? false,
+                customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
+                dnsPrimary: _dnsPrimaryController.text.trim(),
+                dnsSecondary: _dnsSecondaryController.text.trim(),
+                routingRules: nextRules,
+              ));
+              _emitConfigChange({...widget.config, 'routingRules': nextRules});
               Navigator.pop(ctx);
             },
             child: Text(s.saveRules, style: const TextStyle(fontWeight: FontWeight.w600)),
