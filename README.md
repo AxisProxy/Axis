@@ -1,8 +1,8 @@
-# ![Axis](https://raw.githubusercontent.com/hrdcoreee/axis-branding/refs/heads/main/banner2.png)
+# ![Axis](.github/assets/banner.png)
 
 ### **Axis** is a lightweight and intuitive Flutter-based proxy client powered by the **Mihomo** (ClashMeta) core.
 
-![Home page](https://raw.githubusercontent.com/hrdcoreee/axis-branding/refs/heads/main/Axis_b3.png)
+![Home page](.github/assets/screenshot.png)
 <p align="center">
   <a href="https://github.com/swzxu/Axis/releases/latest">
     <img src="https://raw.githubusercontent.com/swzxu/axis-branding/refs/heads/main/download.svg" alt="Download" width="240">
