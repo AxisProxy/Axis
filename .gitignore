@@ -18,7 +18,7 @@ doc/api/
 *.iml
 *.ipr
 *.iws
-
+dist/
 # Windows
 Thumbs.db
 Desktop.ini
