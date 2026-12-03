@@ -6,15 +6,18 @@ import 'package:path/path.dart' as p;
 import 'package:http/http.dart' as http;
 import 'package:yaml/yaml.dart';
 import 'app_paths.dart';
+import 'windows_service_client.dart';
 
 class SubscriptionUpdateResult {
   final bool success;
   final String? subscriptionName;
+  final String? subscriptionId;
   final int serverCount;
 
   const SubscriptionUpdateResult({
     required this.success,
     this.subscriptionName,
+    this.subscriptionId,
     this.serverCount = 0,
   });
 }
@@ -63,6 +66,7 @@ class MihomoSelectorGroup {
   final String? now;
   final List<String> all;
   final bool isSelectable;
+  final bool hidden;
 
   const MihomoSelectorGroup({
     required this.name,
@@ -70,6 +74,7 @@ class MihomoSelectorGroup {
     required this.now,
     required this.all,
     required this.isSelectable,
+    this.hidden = false,
   });
 }
 
@@ -107,16 +112,41 @@ class CoreService {
   List<Map<String, dynamic>> _subscriptions = [];
   String? _selectedServerName;
   String? _selectedServerLink;
+  String? _activeSubscriptionId;
   Map<String, String> _selectorSelections = {};
   Process? _mihomoProcess;
+  bool _runningViaService = false;
   StreamSubscription<String>? _mihomoStdoutSub;
   StreamSubscription<String>? _mihomoStderrSub;
   bool _systemProxyEnabled = false;
   CoreSettings settings = const CoreSettings();
 
   String? get selectedServerName => _selectedServerName;
-  bool get isRunning => _mihomoProcess != null;
+  String? get activeSubscriptionId => _activeSubscriptionId;
+  bool get isRunning => _mihomoProcess != null || _runningViaService;
   Map<String, String> get selectorSelections => Map.unmodifiable(_selectorSelections);
+
+  void applyActiveSubscriptionId(String? id) {
+    _activeSubscriptionId = (id == null || id.isEmpty) ? null : id;
+  }
+
+  Map<String, dynamic>? _findActiveYamlSubscription() {
+    if (_activeSubscriptionId != null) {
+      for (final s in _subscriptions) {
+        if ((s['id'] ?? '').toString() == _activeSubscriptionId &&
+            (s['format'] ?? '') == 'yaml' &&
+            (s['rawYaml'] ?? '').toString().trim().isNotEmpty) {
+          return s;
+        }
+      }
+    }
+    for (final s in _subscriptions) {
+      if ((s['format'] ?? '') == 'yaml' && (s['rawYaml'] ?? '').toString().trim().isNotEmpty) {
+        return s;
+      }
+    }
+    return null;
+  }
 
   void applySelectorSelections(Map<String, String> selections) {
     _selectorSelections = Map<String, String>.from(selections);
@@ -176,6 +206,10 @@ class CoreService {
     }
   }
 
+  Future<bool> isServiceAvailable() => WindowsServiceClient.isAvailable();
+
+  Future<bool> installAndStartService() => WindowsServiceClient.installAndStartService();
+
   Future<void> _startMihomoProcess() async {
     final axisPath = await _axisPath;
     final configPath = p.join(axisPath, 'config.yaml');
@@ -186,6 +220,24 @@ class CoreService {
     }
 
     await _killMihomoProcesses();
+
+    if (Platform.isWindows && await WindowsServiceClient.isAvailable()) {
+      final startedByService = await WindowsServiceClient.startMihomo(
+        exePath: mihomoPath,
+        dataDir: axisPath,
+        configPath: configPath,
+      );
+      if (startedByService) {
+        _runningViaService = true;
+        final ready = await _waitForProxyReady();
+        if (ready) {
+          await _applySavedSelectors();
+        }
+        return;
+      }
+    }
+
+    _runningViaService = false;
     _mihomoProcess = await Process.start(
       mihomoPath,
       ['-d', axisPath, '-f', configPath],
@@ -207,6 +259,10 @@ class CoreService {
   }
 
   Future<void> _killMihomoProcesses() async {
+    if (Platform.isWindows && (_runningViaService || await WindowsServiceClient.isAvailable())) {
+      await WindowsServiceClient.stopMihomo();
+    }
+    _runningViaService = false;
     try {
       _mihomoProcess?.kill(ProcessSignal.sigterm);
     } catch (_) {}
@@ -252,10 +308,7 @@ class CoreService {
     final useTun = currentMode == modeTun;
     final customRules = _parseCustomRoutingRules(settings.routingRules);
 
-    final yamlSub = _subscriptions.cast<Map<String, dynamic>?>().firstWhere(
-      (s) => s != null && (s['format'] ?? '') == 'yaml' && (s['rawYaml'] ?? '').toString().trim().isNotEmpty,
-      orElse: () => null,
-    );
+    final yamlSub = _findActiveYamlSubscription();
 
     String proxiesSection = '';
     String proxyGroupsSection = '';
@@ -834,11 +887,15 @@ $items''';
         if (fetched.parsed.rawYaml != null) 'rawYaml': fetched.parsed.rawYaml,
         'servers': fetched.parsed.servers,
       });
+      if (_activeSubscriptionId == null || fetched.parsed.format == 'yaml') {
+        _activeSubscriptionId = id;
+      }
       await _saveSubscriptions();
       await getServerEntries();
       return SubscriptionUpdateResult(
         success: true,
         subscriptionName: derivedName,
+        subscriptionId: id,
         serverCount: fetched.parsed.servers.length,
       );
     } catch (e) {
@@ -1220,7 +1277,37 @@ $items''';
     return true;
   }
 
-  Future<int?> pingServer(String serverName, String pingMode) async {
+  Map<String, (String, int)> _extractYamlProxyEndpoints() {
+    final endpoints = <String, (String, int)>{};
+    final yamlSub = _findActiveYamlSubscription();
+    if (yamlSub == null) return endpoints;
+    try {
+      final doc = loadYaml(yamlSub['rawYaml'].toString());
+      if (doc is YamlMap && doc['proxies'] is YamlList) {
+        for (final item in doc['proxies'] as YamlList) {
+          if (item is! YamlMap) continue;
+          final name = (item['name'] ?? '').toString().trim();
+          final host = (item['server'] ?? '').toString().trim();
+          final port = int.tryParse((item['port'] ?? '').toString()) ?? 0;
+          if (name.isNotEmpty && host.isNotEmpty && port > 0) {
+            endpoints[name] = (host, port);
+          }
+        }
+      }
+    } catch (_) {}
+    return endpoints;
+  }
+
+  Future<int?> pingServer(
+    String serverName,
+    String pingMode, {
+    Map<String, (String, int)>? yamlEndpoints,
+  }) async {
+    if (isRunning && pingMode == 'proxy') {
+      final delay = await testProxyDelay(serverName);
+      if (delay != null) return delay;
+    }
+
     if (_serversData.isEmpty) {
       await getServerEntries();
     }
@@ -1231,16 +1318,19 @@ $items''';
         break;
       }
     }
-    if (server == null) return null;
 
-    final endpoint = _extractEndpointFromLink(server['link'] ?? '');
-    // UI рисует "timed out" только когда pingMs == 0.
-    // Если endpoint не извлекается и возвращать null, пинг визуально "исчезает".
-    if (endpoint == null) return 0;
+    final link = server?['link'] ?? '';
+    final endpoint = link.isNotEmpty
+        ? _extractEndpointFromLink(link)
+        : (yamlEndpoints ?? _extractYamlProxyEndpoints())[serverName];
+
+    if (endpoint == null) {
+      if (isRunning) return await testProxyDelay(serverName) ?? 0;
+      return 0;
+    }
 
     if (pingMode == 'icmp') {
       final v = await _icmpPing(endpoint.$1);
-      // UI ожидает: pingMs == 0 => timed out, а null => вообще "не показано"
       return v ?? 0;
     }
 
@@ -1249,19 +1339,34 @@ $items''';
       return v ?? 0;
     }
 
-    // tcp - прямой TCP-пинг
     final v = await _tcpPing(endpoint.$1, endpoint.$2);
     return v ?? 0;
   }
 
   Future<Map<String, int?>> pingAllServers(String pingMode) async {
+    await _loadSubscriptions();
+    final yamlEndpoints = _extractYamlProxyEndpoints();
     final list = await getServerEntries();
-    final futures = <Future<MapEntry<String, int?>>>[];
-    for (final server in list) {
-      futures.add(pingServer(server.name, pingMode).then((ping) => MapEntry(server.name, ping)));
+    final names = <String>{
+      ...list.map((s) => s.name),
+      ...yamlEndpoints.keys,
+    }.toList();
+
+    final results = <String, int?>{};
+    const batchSize = 8;
+    for (var i = 0; i < names.length; i += batchSize) {
+      final batch = names.skip(i).take(batchSize).toList();
+      final batchEntries = await Future.wait(
+        batch.map(
+          (name) => pingServer(name, pingMode, yamlEndpoints: yamlEndpoints)
+              .then((ping) => MapEntry(name, ping)),
+        ),
+      );
+      for (final entry in batchEntries) {
+        results[entry.key] = entry.value;
+      }
     }
-    final entries = await Future.wait(futures);
-    return Map.fromEntries(entries);
+    return results;
   }
 
   (String, int)? _extractEndpointFromLink(String link) {
@@ -1497,7 +1602,30 @@ $items''';
 
   /// Возвращает список селекторов Mihomo: при запущенном ядре — живое состояние
   /// с external-controller (127.0.0.1:9090), иначе — из локального конфига провайдера.
+  /// Скрытые группы (`hidden: true`) исключаются, порядок берётся из YAML провайдера.
   Future<List<MihomoSelectorGroup>> getSelectors() async {
+    await _loadSubscriptions();
+    final yamlSub = _findActiveYamlSubscription();
+
+    final yamlOrder = <String>[];
+    final yamlHidden = <String>{};
+    if (yamlSub != null) {
+      try {
+        final doc = loadYaml(yamlSub['rawYaml'].toString());
+        if (doc is YamlMap && doc['proxy-groups'] is YamlList) {
+          for (final g in doc['proxy-groups'] as YamlList) {
+            if (g is! YamlMap) continue;
+            final name = (g['name'] ?? '').toString();
+            if (name.isEmpty) continue;
+            yamlOrder.add(name);
+            if (g['hidden'] == true) {
+              yamlHidden.add(name);
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
     if (isRunning) {
       try {
         final res = await http
@@ -1515,6 +1643,8 @@ $items''';
               if (val is! Map<String, dynamic>) continue;
               final type = (val['type'] ?? '').toString();
               if (!groupTypes.contains(type)) continue;
+              final isHidden = val['hidden'] == true || yamlHidden.contains(entry.key);
+              if (isHidden) continue;
               final all = (val['all'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
               final now = val['now']?.toString();
               out.add(MihomoSelectorGroup(
@@ -1523,19 +1653,23 @@ $items''';
                 now: now,
                 all: all,
                 isSelectable: type == 'Selector',
+                hidden: false,
               ));
+            }
+            if (yamlOrder.isNotEmpty) {
+              out.sort((a, b) {
+                final ia = yamlOrder.indexOf(a.name);
+                final ib = yamlOrder.indexOf(b.name);
+                final ra = ia < 0 ? 999999 : ia;
+                final rb = ib < 0 ? 999999 : ib;
+                return ra.compareTo(rb);
+              });
             }
             if (out.isNotEmpty) return out;
           }
         }
       } catch (_) {}
     }
-
-    await _loadSubscriptions();
-    final yamlSub = _subscriptions.cast<Map<String, dynamic>?>().firstWhere(
-      (s) => s != null && (s['format'] ?? '') == 'yaml' && (s['rawYaml'] ?? '').toString().trim().isNotEmpty,
-      orElse: () => null,
-    );
 
     if (yamlSub != null) {
       try {
@@ -1546,9 +1680,10 @@ $items''';
           for (final g in groups) {
             if (g is! YamlMap) continue;
             final name = (g['name'] ?? '').toString();
+            final isHidden = g['hidden'] == true;
+            if (name.isEmpty || isHidden) continue;
             final rawType = (g['type'] ?? 'select').toString();
             final all = (g['proxies'] as YamlList? ?? YamlList()).map((e) => e.toString()).toList();
-            if (name.isEmpty) continue;
             final savedNow = _selectorSelections[name];
             out.add(MihomoSelectorGroup(
               name: name,
@@ -1556,6 +1691,7 @@ $items''';
               now: (savedNow != null && all.contains(savedNow)) ? savedNow : (all.isNotEmpty ? all.first : null),
               all: all,
               isSelectable: rawType == 'select',
+              hidden: false,
             ));
           }
           if (out.isNotEmpty) return out;
@@ -1592,7 +1728,15 @@ $items''';
             body: jsonEncode({'name': nodeName}),
           )
           .timeout(const Duration(seconds: 3));
-      return res.statusCode == 204 || res.statusCode == 200;
+      if (res.statusCode != 204 && res.statusCode != 200) {
+        debugPrint('Selector switch HTTP ${res.statusCode}: ${res.body}');
+        return false;
+      }
+      // Закрываем старые keep-alive соединения, чтобы трафик и проверка IP сразу пошли через новый узел.
+      try {
+        await http.delete(Uri.parse('$_controllerBaseUrl/connections')).timeout(const Duration(seconds: 1));
+      } catch (_) {}
+      return true;
     } catch (e) {
       debugPrint('Selector switch failed ($groupName -> $nodeName): $e');
       return false;

@@ -60,6 +60,7 @@ class _AxisAppState extends State<AxisApp> {
   String _hotkeyToggleConnection = '';
   String _hotkeyToggleWindow = '';
   String _routingRules = '';
+  String? _activeSubscriptionId;
   Map<String, String> _selectorSelections = {};
   // Путь к exe, для которого уже прописан AUMID уведомлений в реестре.
   // Пусто = первый запуск (регистрация ещё не выполнялась).
@@ -106,9 +107,12 @@ class _AxisAppState extends State<AxisApp> {
           _hotkeyToggleConnection = data['hotkeyToggleConnection'] ?? '';
           _hotkeyToggleWindow = data['hotkeyToggleWindow'] ?? '';
           _routingRules = data['routingRules'] ?? '';
+          _activeSubscriptionId = data['activeSubscriptionId'];
           final rawSelectors = data['selectorSelections'];
           if (rawSelectors is Map) {
-            _selectorSelections = rawSelectors.map((k, v) => MapEntry(k.toString(), v.toString()));
+            _selectorSelections = rawSelectors.map(
+              (k, v) => MapEntry(k.toString(), v.toString()),
+            );
           }
           _notifyRegisteredExePath = data['notifyRegisteredExePath'] ?? '';
         });
@@ -128,9 +132,16 @@ class _AxisAppState extends State<AxisApp> {
     if (!Platform.isWindows) return;
     try {
       final key = r'HKCU\Software\Microsoft\Windows\DWM';
-      final result = await Process.run('reg', ['query', key, '/v', 'AccentColor']);
+      final result = await Process.run('reg', [
+        'query',
+        key,
+        '/v',
+        'AccentColor',
+      ]);
       final output = '${result.stdout}';
-      final match = RegExp(r'AccentColor\s+REG_DWORD\s+0x([0-9a-fA-F]+)').firstMatch(output);
+      final match = RegExp(
+        r'AccentColor\s+REG_DWORD\s+0x([0-9a-fA-F]+)',
+      ).firstMatch(output);
       if (match == null) return;
       final value = int.tryParse(match.group(1)!, radix: 16);
       if (value == null) return;
@@ -168,6 +179,7 @@ class _AxisAppState extends State<AxisApp> {
         'hotkeyToggleConnection': _hotkeyToggleConnection,
         'hotkeyToggleWindow': _hotkeyToggleWindow,
         'routingRules': _routingRules,
+        'activeSubscriptionId': _activeSubscriptionId,
         'selectorSelections': _selectorSelections,
         'notifyRegisteredExePath': _notifyRegisteredExePath,
       };
@@ -194,8 +206,13 @@ class _AxisAppState extends State<AxisApp> {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(220, 56),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 0.4),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.4,
+          ),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
@@ -208,7 +225,9 @@ class _AxisAppState extends State<AxisApp> {
 
   Widget _buildFirstRunWizard() {
     final cs = Theme.of(context).colorScheme;
-    final title = _firstRunLanguageRussian ? 'Добро пожаловать в Axis' : 'Welcome to Axis';
+    final title = _firstRunLanguageRussian
+        ? 'Добро пожаловать в Axis'
+        : 'Welcome to Axis';
     final subtitle = _firstRunLanguageRussian
         ? 'Выберите язык и тему, чтобы продолжить.'
         : 'Choose your language and theme to continue.';
@@ -235,58 +254,99 @@ class _AxisAppState extends State<AxisApp> {
                     CircleAvatar(
                       radius: 40,
                       backgroundColor: cs.primaryContainer,
-                      child: Icon(Icons.shield_rounded, size: 48, color: cs.onPrimaryContainer),
+                      child: Icon(
+                        Icons.shield_rounded,
+                        size: 48,
+                        color: cs.onPrimaryContainer,
+                      ),
                     ),
                     const SizedBox(height: 24),
                     Text(
                       title,
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       subtitle,
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
                     const SizedBox(height: 28),
                     Text(
                       languageTitle,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(color: cs.onSurfaceVariant),
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     SegmentedButton<bool>(
                       segments: const [
-                        ButtonSegment(value: false, label: Text('English'), icon: Icon(Icons.language)),
-                        ButtonSegment(value: true, label: Text('Русский'), icon: Icon(Icons.translate)),
+                        ButtonSegment(
+                          value: false,
+                          label: Text('English'),
+                          icon: Icon(Icons.language),
+                        ),
+                        ButtonSegment(
+                          value: true,
+                          label: Text('Русский'),
+                          icon: Icon(Icons.translate),
+                        ),
                       ],
                       selected: {_firstRunLanguageRussian},
                       onSelectionChanged: _isCompletingFirstRun
                           ? null
-                          : (selected) => setState(() => _firstRunLanguageRussian = selected.first),
+                          : (selected) => setState(
+                              () => _firstRunLanguageRussian = selected.first,
+                            ),
                     ),
                     const SizedBox(height: 20),
                     Text(
                       themeTitle,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(color: cs.onSurfaceVariant),
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     SegmentedButton<String>(
                       segments: [
-                        ButtonSegment(value: 'system', label: Text(systemTheme), icon: const Icon(Icons.brightness_auto_rounded)),
-                        ButtonSegment(value: 'light', label: Text(lightTheme), icon: const Icon(Icons.light_mode_rounded)),
-                        ButtonSegment(value: 'dark', label: Text(darkTheme), icon: const Icon(Icons.dark_mode_rounded)),
+                        ButtonSegment(
+                          value: 'system',
+                          label: Text(systemTheme),
+                          icon: const Icon(Icons.brightness_auto_rounded),
+                        ),
+                        ButtonSegment(
+                          value: 'light',
+                          label: Text(lightTheme),
+                          icon: const Icon(Icons.light_mode_rounded),
+                        ),
+                        ButtonSegment(
+                          value: 'dark',
+                          label: Text(darkTheme),
+                          icon: const Icon(Icons.dark_mode_rounded),
+                        ),
                       ],
                       selected: {_firstRunThemeMode},
                       onSelectionChanged: _isCompletingFirstRun
                           ? null
-                          : (selected) => setState(() => _firstRunThemeMode = selected.first),
+                          : (selected) => setState(
+                              () => _firstRunThemeMode = selected.first,
+                            ),
                     ),
                     const SizedBox(height: 24),
                     FilledButton.icon(
-                      onPressed: _isCompletingFirstRun ? null : () => _selectLanguage(_firstRunLanguageRussian),
+                      onPressed: _isCompletingFirstRun
+                          ? null
+                          : () => _selectLanguage(_firstRunLanguageRussian),
                       icon: _isCompletingFirstRun
-                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
                           : const Icon(Icons.arrow_forward_rounded),
                       label: Text(continueText),
                     ),
@@ -320,9 +380,13 @@ class _AxisAppState extends State<AxisApp> {
       });
     }
   }
+
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) return MaterialApp(home: Scaffold(body: Center(child: CircularProgressIndicator())));
+    if (_isLoading)
+      return MaterialApp(
+        home: Scaffold(body: Center(child: CircularProgressIndicator())),
+      );
 
     if (_showFirstRunWizard) {
       return MaterialApp(
@@ -338,7 +402,9 @@ class _AxisAppState extends State<AxisApp> {
       _ => View.of(context).platformDispatcher.platformBrightness,
     };
 
-    final activeSeed = _useSystemAccent ? (_systemAccentColor ?? _seedColor) : _seedColor;
+    final activeSeed = _useSystemAccent
+        ? (_systemAccentColor ?? _seedColor)
+        : _seedColor;
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: _appTheme(activeSeed, brightness),
@@ -362,6 +428,7 @@ class _AxisAppState extends State<AxisApp> {
           'hotkeyToggleConnection': _hotkeyToggleConnection,
           'hotkeyToggleWindow': _hotkeyToggleWindow,
           'routingRules': _routingRules,
+          'activeSubscriptionId': _activeSubscriptionId,
           'selectorSelections': _selectorSelections,
           'notifyRegisteredExePath': _notifyRegisteredExePath,
         },
@@ -372,29 +439,40 @@ class _AxisAppState extends State<AxisApp> {
             _proxyMode = newConfig['proxyMode'] ?? _proxyMode;
             _selectedServer = newConfig['selectedServer'];
             _pingMode = newConfig['pingMode'] ?? _pingMode;
-            _subscriptionName = newConfig['subscriptionName'] ?? _subscriptionName;
+            _subscriptionName =
+                newConfig['subscriptionName'] ?? _subscriptionName;
             _tunEnabled = newConfig['tunEnabled'] ?? _tunEnabled;
-            _customDnsEnabled = newConfig['customDnsEnabled'] ?? _customDnsEnabled;
+            _customDnsEnabled =
+                newConfig['customDnsEnabled'] ?? _customDnsEnabled;
             _dnsPrimary = newConfig['dnsPrimary'] ?? _dnsPrimary;
             _dnsSecondary = newConfig['dnsSecondary'] ?? _dnsSecondary;
             _autoStart = newConfig['autoStart'] ?? _autoStart;
             _themeMode = newConfig['themeMode'] ?? _themeMode;
             _useSystemAccent = newConfig['useSystemAccent'] ?? _useSystemAccent;
             _blurIpEnabled = newConfig['blurIpEnabled'] ?? _blurIpEnabled;
-            _favorites = List<String>.from(newConfig['favorites'] ?? _favorites);
-            _hotkeyToggleConnection = newConfig['hotkeyToggleConnection'] ?? _hotkeyToggleConnection;
-            _hotkeyToggleWindow = newConfig['hotkeyToggleWindow'] ?? _hotkeyToggleWindow;
+            _favorites = List<String>.from(
+              newConfig['favorites'] ?? _favorites,
+            );
+            _hotkeyToggleConnection =
+                newConfig['hotkeyToggleConnection'] ?? _hotkeyToggleConnection;
+            _hotkeyToggleWindow =
+                newConfig['hotkeyToggleWindow'] ?? _hotkeyToggleWindow;
             _routingRules = newConfig['routingRules'] ?? _routingRules;
+            _activeSubscriptionId = newConfig['activeSubscriptionId'];
             if (newConfig['selectorSelections'] is Map) {
-              _selectorSelections = Map<String, String>.from(newConfig['selectorSelections'] as Map);
+              _selectorSelections = Map<String, String>.from(
+                newConfig['selectorSelections'] as Map,
+              );
             }
-            _notifyRegisteredExePath = newConfig['notifyRegisteredExePath'] ?? _notifyRegisteredExePath;
+            _notifyRegisteredExePath =
+                newConfig['notifyRegisteredExePath'] ??
+                _notifyRegisteredExePath;
           });
           _saveFullConfig();
         },
-        onColorChange: (c) { 
-          setState(() => _seedColor = c); 
-          _saveFullConfig(); 
+        onColorChange: (c) {
+          setState(() => _seedColor = c);
+          _saveFullConfig();
         },
       ),
     );
@@ -443,9 +521,10 @@ class _CustomExpansionTileState extends State<CustomExpansionTile>
       duration: const Duration(milliseconds: 200),
       vsync: this,
     );
-    _rotationAnimation = Tween<double>(begin: 0, end: 0.5).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
+    _rotationAnimation = Tween<double>(
+      begin: 0,
+      end: 0.5,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
     if (_expanded) _controller.value = 1.0;
   }
 
@@ -470,37 +549,38 @@ class _CustomExpansionTileState extends State<CustomExpansionTile>
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListTile(
-            contentPadding: widget.tilePadding,
-            title: widget.title,
-            subtitle: widget.subtitle,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.trailing != null) widget.trailing!,
-                RotationTransition(
-                  turns: _rotationAnimation,
-                  child: Icon(Icons.expand_more, color: cs.onSurfaceVariant),
-                ),
-              ],
-            ),
-            onTap: _toggle,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          contentPadding: widget.tilePadding,
+          title: widget.title,
+          subtitle: widget.subtitle,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.trailing != null) widget.trailing!,
+              RotationTransition(
+                turns: _rotationAnimation,
+                child: Icon(Icons.expand_more, color: cs.onSurfaceVariant),
+              ),
+            ],
           ),
-          AnimatedCrossFade(
-            firstChild: const SizedBox.shrink(),
-            secondChild: Padding(
-              padding: widget.childrenPadding,
-              child: Column(children: widget.children),
-            ),
-            crossFadeState: _expanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
-            duration: const Duration(milliseconds: 200),
-            sizeCurve: Curves.easeInOut,
+          onTap: _toggle,
+        ),
+        AnimatedCrossFade(
+          firstChild: const SizedBox.shrink(),
+          secondChild: Padding(
+            padding: widget.childrenPadding,
+            child: Column(children: widget.children),
           ),
-        ],
-      );
-
+          crossFadeState: _expanded
+              ? CrossFadeState.showSecond
+              : CrossFadeState.showFirst,
+          duration: const Duration(milliseconds: 200),
+          sizeCurve: Curves.easeInOut,
+        ),
+      ],
+    );
   }
 }
 
@@ -513,7 +593,7 @@ class MainNavigation extends StatefulWidget {
     super.key,
     required this.config,
     required this.onConfigChange,
-    required this.onColorChange
+    required this.onColorChange,
   });
 
   @override
@@ -537,6 +617,15 @@ class _MainNavigationState extends State<MainNavigation> {
   Map<String, int?> _pingByServer = {};
   VoidCallback? _settingsPageRefresh;
   bool _autoUpdateRunning = false;
+  late Future<List<SubscriptionGroup>> _subscriptionsFuture;
+  late Future<List<ServerEntry>> _customServersFuture;
+  late Future<List<MihomoSelectorGroup>> _selectorsFuture;
+
+  void _reloadServersData() {
+    _subscriptionsFuture = _coreService.getSubscriptionGroups();
+    _customServersFuture = _coreService.getServerEntries();
+    _selectorsFuture = _coreService.getSelectors();
+  }
 
   final CoreService _coreService = CoreService();
   final SystemTray _systemTray = SystemTray();
@@ -544,7 +633,8 @@ class _MainNavigationState extends State<MainNavigation> {
   final TextEditingController _dnsPrimaryController = TextEditingController();
   final TextEditingController _dnsSecondaryController = TextEditingController();
 
-  AxisStrings get s => widget.config['isRussian'] ? AxisStrings.ru : AxisStrings.en;
+  AxisStrings get s =>
+      widget.config['isRussian'] ? AxisStrings.ru : AxisStrings.en;
 
   void _emitConfigChange(Map<String, dynamic> config) {
     widget.onConfigChange(config);
@@ -553,11 +643,11 @@ class _MainNavigationState extends State<MainNavigation> {
 
   HotKey? _parseHotKey(String hotkeyString) {
     if (hotkeyString.isEmpty) return null;
-    
+
     final parts = hotkeyString.split('+');
     LogicalKeyboardKey? key;
     final modifiers = <HotKeyModifier>[];
-    
+
     final keyMap = {
       'a': LogicalKeyboardKey.keyA,
       'b': LogicalKeyboardKey.keyB,
@@ -609,7 +699,7 @@ class _MainNavigationState extends State<MainNavigation> {
       'f11': LogicalKeyboardKey.f11,
       'f12': LogicalKeyboardKey.f12,
     };
-    
+
     for (final part in parts) {
       final trimmed = part.trim().toLowerCase();
       if (trimmed == 'shift') {
@@ -622,17 +712,15 @@ class _MainNavigationState extends State<MainNavigation> {
         key = keyMap[trimmed];
       }
     }
-    
+
     if (key == null) return null;
-    
-    return HotKey(
-      key: key,
-      modifiers: modifiers,
-    );
+
+    return HotKey(key: key, modifiers: modifiers);
   }
 
   Future<void> _registerHotkeys() async {
-    final toggleConnStr = widget.config['hotkeyToggleConnection'] as String? ?? '';
+    final toggleConnStr =
+        widget.config['hotkeyToggleConnection'] as String? ?? '';
     final toggleWinStr = widget.config['hotkeyToggleWindow'] as String? ?? '';
 
     await HotKeyManager.instance.unregisterAll();
@@ -664,8 +752,10 @@ class _MainNavigationState extends State<MainNavigation> {
     if (oldWidget.config['isRussian'] != widget.config['isRussian']) {
       _updateTrayMenu();
     }
-    if (oldWidget.config['hotkeyToggleConnection'] != widget.config['hotkeyToggleConnection'] ||
-        oldWidget.config['hotkeyToggleWindow'] != widget.config['hotkeyToggleWindow']) {
+    if (oldWidget.config['hotkeyToggleConnection'] !=
+            widget.config['hotkeyToggleConnection'] ||
+        oldWidget.config['hotkeyToggleWindow'] !=
+            widget.config['hotkeyToggleWindow']) {
       _registerHotkeys();
     }
   }
@@ -680,19 +770,25 @@ class _MainNavigationState extends State<MainNavigation> {
     _blurIpEnabled = widget.config['blurIpEnabled'] ?? true;
     _dnsPrimaryController.text = widget.config['dnsPrimary'] ?? '1.1.1.1';
     _dnsSecondaryController.text = widget.config['dnsSecondary'] ?? '8.8.8.8';
-    _coreService.applySettings(CoreSettings(
-      tunEnabled: widget.config['tunEnabled'] ?? false,
-      customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
-      dnsPrimary: widget.config['dnsPrimary'] ?? '1.1.1.1',
-      dnsSecondary: widget.config['dnsSecondary'] ?? '8.8.8.8',
-      routingRules: widget.config['routingRules'] ?? '',
-    ));
+    _coreService.applySettings(
+      CoreSettings(
+        tunEnabled: widget.config['tunEnabled'] ?? false,
+        customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
+        dnsPrimary: widget.config['dnsPrimary'] ?? '1.1.1.1',
+        dnsSecondary: widget.config['dnsSecondary'] ?? '8.8.8.8',
+        routingRules: widget.config['routingRules'] ?? '',
+      ),
+    );
+    _coreService.applyActiveSubscriptionId(
+      widget.config['activeSubscriptionId'] as String?,
+    );
     final rawSelections = widget.config['selectorSelections'];
     if (rawSelections is Map) {
       _coreService.applySelectorSelections(
         rawSelections.map((k, v) => MapEntry(k.toString(), v.toString())),
       );
     }
+    _reloadServersData();
     _startAutoUpdateTask();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initializeBackgroundServices();
@@ -770,7 +866,11 @@ class _MainNavigationState extends State<MainNavigation> {
 
   Future<void> _initSystemTray() async {
     try {
-      final iconPath = _trayIconPath(Platform.isWindows ? 'assets/tray_disconnected.ico' : 'assets/tray_disconnected.ico');
+      final iconPath = _trayIconPath(
+        Platform.isWindows
+            ? 'assets/tray_disconnected.ico'
+            : 'assets/tray_disconnected.ico',
+      );
       if (iconPath == null) return;
       await _systemTray.initSystemTray(title: "Axis VPN", iconPath: iconPath);
       await _updateTrayMenu();
@@ -781,7 +881,9 @@ class _MainNavigationState extends State<MainNavigation> {
           _systemTray.popUpContextMenu();
         }
       });
-    } catch (e) { debugPrint("Tray error: $e"); }
+    } catch (e) {
+      debugPrint("Tray error: $e");
+    }
   }
 
   String? _trayIconPath(String assetPath) {
@@ -866,14 +968,23 @@ class _MainNavigationState extends State<MainNavigation> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: nameCtrl, decoration: InputDecoration(labelText: s.name)),
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(labelText: s.name),
+              ),
               const SizedBox(height: 10),
-              TextField(controller: linkCtrl, decoration: InputDecoration(labelText: s.serverLink)),
+              TextField(
+                controller: linkCtrl,
+                decoration: InputDecoration(labelText: s.serverLink),
+              ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.cancel)),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.cancel),
+          ),
           FilledButton(
             onPressed: () async {
               final ok = await _coreService.addCustomServer(
@@ -883,15 +994,15 @@ class _MainNavigationState extends State<MainNavigation> {
               if (!ctx.mounted || !mounted) return;
               Navigator.of(ctx).pop();
               if (!ok) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(s.serverAddFailed)),
-                );
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(s.serverAddFailed)));
                 return;
               }
-              setState(() {});
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(s.serverAdded)),
-              );
+              setState(() => _reloadServersData());
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(s.serverAdded)));
             },
             child: Text(s.add),
           ),
@@ -912,19 +1023,30 @@ class _MainNavigationState extends State<MainNavigation> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(controller: urlCtrl, decoration: InputDecoration(labelText: s.subUrl)),
+              TextField(
+                controller: urlCtrl,
+                decoration: InputDecoration(labelText: s.subUrl),
+              ),
               const SizedBox(height: 10),
-              TextField(controller: nameCtrl, decoration: InputDecoration(labelText: s.subscriptionName)),
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(labelText: s.subscriptionName),
+              ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.cancel)),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.cancel),
+          ),
           FilledButton(
             onPressed: () async {
               final result = await _coreService.addSubscription(
                 url: urlCtrl.text.trim(),
-                customName: nameCtrl.text.trim().isEmpty ? null : nameCtrl.text.trim(),
+                customName: nameCtrl.text.trim().isEmpty
+                    ? null
+                    : nameCtrl.text.trim(),
               );
               if (!ctx.mounted || !mounted) return;
               Navigator.of(ctx).pop();
@@ -935,9 +1057,16 @@ class _MainNavigationState extends State<MainNavigation> {
                 return;
               }
               setState(() {
-                _subscriptionName = result.subscriptionName ?? _subscriptionName;
+                _subscriptionName =
+                    result.subscriptionName ?? _subscriptionName;
+                _reloadServersData();
               });
-              _emitConfigChange({...widget.config, 'subscriptionName': _subscriptionName});
+              _emitConfigChange({
+                ...widget.config,
+                'subscriptionName': _subscriptionName,
+                if (result.subscriptionId != null)
+                  'activeSubscriptionId': result.subscriptionId,
+              });
             },
             child: Text(s.add),
           ),
@@ -952,15 +1081,24 @@ class _MainNavigationState extends State<MainNavigation> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(s.renameSubscription),
-        content: TextField(controller: nameCtrl, decoration: InputDecoration(labelText: s.subscriptionName)),
+        content: TextField(
+          controller: nameCtrl,
+          decoration: InputDecoration(labelText: s.subscriptionName),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.cancel)),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.cancel),
+          ),
           FilledButton(
             onPressed: () async {
-              await _coreService.renameSubscription(group.id, nameCtrl.text.trim());
+              await _coreService.renameSubscription(
+                group.id,
+                nameCtrl.text.trim(),
+              );
               if (!ctx.mounted || !mounted) return;
               Navigator.of(ctx).pop();
-              setState(() {});
+              setState(() => _reloadServersData());
             },
             child: Text(s.save),
           ),
@@ -973,29 +1111,53 @@ class _MainNavigationState extends State<MainNavigation> {
     final result = await _coreService.refreshSubscription(group.id);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(result.success ? s.subscriptionSynced : s.subscriptionSyncFailed)),
+      SnackBar(
+        content: Text(
+          result.success ? s.subscriptionSynced : s.subscriptionSyncFailed,
+        ),
+      ),
     );
     if (result.success) {
-      setState(() {});
+      setState(() => _reloadServersData());
     }
   }
 
-  Future<void> _showSubscriptionContextMenu(SubscriptionGroup group, Offset position) async {
+  Future<void> _showSubscriptionContextMenu(
+    SubscriptionGroup group,
+    Offset position,
+  ) async {
     final selected = await showMenu<String>(
       context: context,
-      position: RelativeRect.fromLTRB(position.dx, position.dy, position.dx, position.dy),
+      position: RelativeRect.fromLTRB(
+        position.dx,
+        position.dy,
+        position.dx,
+        position.dy,
+      ),
       items: [
         PopupMenuItem(
           value: 'sync',
-          child: ListTile(dense: true, leading: const Icon(Icons.sync_rounded), title: Text(s.syncSubscription)),
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.sync_rounded),
+            title: Text(s.syncSubscription),
+          ),
         ),
         PopupMenuItem(
           value: 'rename',
-          child: ListTile(dense: true, leading: const Icon(Icons.edit), title: Text(s.renameSubscription)),
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.edit),
+            title: Text(s.renameSubscription),
+          ),
         ),
         PopupMenuItem(
           value: 'delete',
-          child: ListTile(dense: true, leading: const Icon(Icons.delete_outline_rounded), title: Text(s.deleteSubscription)),
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.delete_outline_rounded),
+            title: Text(s.deleteSubscription),
+          ),
         ),
       ],
     );
@@ -1016,8 +1178,14 @@ class _MainNavigationState extends State<MainNavigation> {
         title: Text(s.deleteSubscription),
         content: Text(group.name),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(s.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(s.deleteSubscription)),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.deleteSubscription),
+          ),
         ],
       ),
     );
@@ -1025,18 +1193,28 @@ class _MainNavigationState extends State<MainNavigation> {
     final ok = await _coreService.deleteSubscription(group.id);
     if (!mounted) return;
     if (ok) {
-      final favorites = List<String>.from(widget.config['favorites'] as List<String>? ?? []);
+      final favorites = List<String>.from(
+        widget.config['favorites'] as List<String>? ?? [],
+      );
       final removedNames = group.servers.map((e) => e.name).toSet();
       favorites.removeWhere(removedNames.contains);
       if (_selectedServer != null && removedNames.contains(_selectedServer)) {
         _selectedServer = null;
         _ipInfo = IpInfo(s.disconnected, null);
       }
-      _emitConfigChange({...widget.config, 'favorites': favorites, 'selectedServer': _selectedServer});
-      setState(() {});
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.subscriptionDeleted)));
+      _emitConfigChange({
+        ...widget.config,
+        'favorites': favorites,
+        'selectedServer': _selectedServer,
+      });
+      setState(() => _reloadServersData());
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(s.subscriptionDeleted)));
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.subscriptionDeleteFailed)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(s.subscriptionDeleteFailed)));
     }
   }
 
@@ -1061,10 +1239,14 @@ class _MainNavigationState extends State<MainNavigation> {
   Future<void> _ensureNotificationRegistration() async {
     if (!Platform.isWindows) return;
     final currentExe = Platform.resolvedExecutable;
-    final registeredExe = widget.config['notifyRegisteredExePath'] as String? ?? '';
+    final registeredExe =
+        widget.config['notifyRegisteredExePath'] as String? ?? '';
     if (registeredExe == currentExe) return;
     await _registerNotificationAttributionIcon();
-    _emitConfigChange({...widget.config, 'notifyRegisteredExePath': currentExe});
+    _emitConfigChange({
+      ...widget.config,
+      'notifyRegisteredExePath': currentExe,
+    });
   }
 
   Future<void> _showWindowsNotification(String title, String message) async {
@@ -1085,7 +1267,8 @@ class _MainNavigationState extends State<MainNavigation> {
           // Квадратный appLogoOverride без hint-crop="circle" — без кругового сглаживания, резче.
           : '<image placement="appLogoOverride" src="${_xmlEscape(iconPath)}"/>';
 
-      final template = '''
+      final template =
+          '''
 <?xml version="1.0" encoding="utf-8"?>
 <toast activationType="protocol">
   <visual>
@@ -1098,8 +1281,13 @@ class _MainNavigationState extends State<MainNavigation> {
 </toast>
 ''';
 
-      final notificationMessage = NotificationMessage.fromCustomTemplate(uniqueId);
-      await _windowsNotification.showNotificationCustomTemplate(notificationMessage, template);
+      final notificationMessage = NotificationMessage.fromCustomTemplate(
+        uniqueId,
+      );
+      await _windowsNotification.showNotificationCustomTemplate(
+        notificationMessage,
+        template,
+      );
     } catch (e) {
       debugPrint('Windows notification error: $e');
     }
@@ -1119,9 +1307,39 @@ class _MainNavigationState extends State<MainNavigation> {
       // как в документации (IconUri = C:\icon.png).
       final iconUri = iconPath.replaceAll('/', '\\');
       const keyPath = r'HKCU\Software\Classes\AppUserModelId\Axis';
-      await Process.run('reg', ['add', keyPath, '/v', 'DisplayName', '/t', 'REG_SZ', '/d', 'Axis', '/f']);
-      await Process.run('reg', ['add', keyPath, '/v', 'IconUri', '/t', 'REG_SZ', '/d', iconUri, '/f']);
-      await Process.run('reg', ['add', keyPath, '/v', 'IconBackgroundColor', '/t', 'REG_SZ', '/d', '#00000000', '/f']);
+      await Process.run('reg', [
+        'add',
+        keyPath,
+        '/v',
+        'DisplayName',
+        '/t',
+        'REG_SZ',
+        '/d',
+        'Axis',
+        '/f',
+      ]);
+      await Process.run('reg', [
+        'add',
+        keyPath,
+        '/v',
+        'IconUri',
+        '/t',
+        'REG_SZ',
+        '/d',
+        iconUri,
+        '/f',
+      ]);
+      await Process.run('reg', [
+        'add',
+        keyPath,
+        '/v',
+        'IconBackgroundColor',
+        '/t',
+        'REG_SZ',
+        '/d',
+        '#00000000',
+        '/f',
+      ]);
     } catch (e) {
       debugPrint('Notification attribution icon register error: $e');
     }
@@ -1137,13 +1355,19 @@ class _MainNavigationState extends State<MainNavigation> {
   Future<void> _updateTrayMenu() async {
     final Menu menu = Menu();
     await menu.buildFrom([
-      MenuItemLabel(label: _isConnected ? s.disconnect : s.connect, onClicked: (_) => _handleConnect()),
+      MenuItemLabel(
+        label: _isConnected ? s.disconnect : s.connect,
+        onClicked: (_) => _handleConnect(),
+      ),
       MenuSeparator(),
       MenuItemLabel(label: s.showWindow, onClicked: (_) => _appWindow.show()),
-      MenuItemLabel(label: s.exit, onClicked: (_) async {
-        await _coreService.stop();
-        exit(0);
-      }),
+      MenuItemLabel(
+        label: s.exit,
+        onClicked: (_) async {
+          await _coreService.stop();
+          exit(0);
+        },
+      ),
     ]);
     await _systemTray.setContextMenu(menu);
     await _updateTrayIcon();
@@ -1157,6 +1381,19 @@ class _MainNavigationState extends State<MainNavigation> {
     }
   }
 
+  Future<bool> _ensureTunReady() async {
+    if (await _coreService.isServiceAvailable()) return true;
+    if (await _coreService.isRunningAsAdmin()) return true;
+
+    final installed = await _coreService.installAndStartService();
+    if (installed) return true;
+
+    if (!mounted) return false;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(s.adminRightsFailed)));
+    return false;
+  }
 
   Future<void> _handleConnect() async {
     if (_isConnected) {
@@ -1168,38 +1405,22 @@ class _MainNavigationState extends State<MainNavigation> {
       _showWindowsNotification(s.vpnInactive, s.disconnected);
     } else {
       if (_coreService.currentMode == CoreService.modeTun) {
-        final admin = await _coreService.isRunningAsAdmin();
-        if (!admin) {
-          final relaunched = await _coreService.relaunchAsAdmin();
-          if (relaunched) {
-            // Гарантированно закрываем текущую (не-админ) копию, чтобы не оставалось двух процессов после UAC.
-            await _coreService.stop();
-            await Future.delayed(const Duration(milliseconds: 200));
-
-            final currentPid = pid;
-            if (Platform.isWindows) {
-              await Process.run('taskkill', ['/PID', '$currentPid', '/F']);
-            }
-            exit(0);
-          }
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(s.adminRightsFailed)),
-          );
-          return;
-        }
+        final tunReady = await _ensureTunReady();
+        if (!tunReady) return;
       }
       if (_selectedServer == null) {
         final selectors = await _coreService.getSelectors();
         if (selectors.isEmpty) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(s.noServersAdded)),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(s.noServersAdded)));
           return;
         }
         final firstGroup = selectors.first;
-        final initialNode = firstGroup.now ?? (firstGroup.all.isNotEmpty ? firstGroup.all.first : null);
+        final initialNode =
+            firstGroup.now ??
+            (firstGroup.all.isNotEmpty ? firstGroup.all.first : null);
         if (initialNode != null) {
           _selectedServer = initialNode;
           _emitConfigChange({...widget.config, 'selectedServer': initialNode});
@@ -1215,9 +1436,9 @@ class _MainNavigationState extends State<MainNavigation> {
         });
         await _updateTrayMenu();
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(s.connectFailed)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(s.connectFailed)));
         return;
       }
 
@@ -1246,7 +1467,7 @@ class _MainNavigationState extends State<MainNavigation> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final s = widget.config['isRussian'] ? AxisStrings.ru : AxisStrings.en;
-    
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
@@ -1278,6 +1499,11 @@ class _MainNavigationState extends State<MainNavigation> {
                   label: Text(s.proxiesLabel),
                 ),
                 NavigationRailDestination(
+                  icon: const Icon(Icons.folder_outlined),
+                  selectedIcon: const Icon(Icons.folder),
+                  label: Text(s.profilesLabel),
+                ),
+                NavigationRailDestination(
                   icon: const Icon(Icons.settings_outlined),
                   selectedIcon: const Icon(Icons.settings),
                   label: Text(s.settingsLabel),
@@ -1306,17 +1532,26 @@ class _MainNavigationState extends State<MainNavigation> {
 
   Widget _buildPage(ColorScheme cs) {
     switch (_selectedIndex) {
-      case 0: return _dashboard(cs);
-      case 1: return _servers(cs);
-      case 2: return _settings(cs);
-      default: return Container();
+      case 0:
+        return _dashboard(cs);
+      case 1:
+        return _servers(cs);
+      case 2:
+        return _profiles(cs);
+      case 3:
+        return _settings(cs);
+      default:
+        return Container();
     }
   }
 
   String _countryCodeToEmoji(String countryCode) {
     final code = countryCode.toUpperCase();
     if (code.length != 2) return '🏳️';
-    final emoji = String.fromCharCode(0x1F1E6 + (code.codeUnitAt(0) - 'A'.codeUnitAt(0))) +
+    final emoji =
+        String.fromCharCode(
+          0x1F1E6 + (code.codeUnitAt(0) - 'A'.codeUnitAt(0)),
+        ) +
         String.fromCharCode(0x1F1E6 + (code.codeUnitAt(1) - 'A'.codeUnitAt(0)));
     return emoji;
   }
@@ -1331,17 +1566,25 @@ class _MainNavigationState extends State<MainNavigation> {
             duration: const Duration(milliseconds: 350),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             decoration: BoxDecoration(
-              color: (_isConnected ? cs.primaryContainer : cs.surfaceContainerHigh).withValues(alpha: 0.65),
+              color:
+                  (_isConnected ? cs.primaryContainer : cs.surfaceContainerHigh)
+                      .withValues(alpha: 0.65),
               borderRadius: BorderRadius.circular(999),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(_isConnected ? Icons.shield_rounded : Icons.shield_outlined, size: 20),
+                Icon(
+                  _isConnected ? Icons.shield_rounded : Icons.shield_outlined,
+                  size: 20,
+                ),
                 const SizedBox(width: 10),
                 Text(
                   _isConnected ? s.vpnActive : s.vpnInactive,
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
                 ),
               ],
             ),
@@ -1352,12 +1595,24 @@ class _MainNavigationState extends State<MainNavigation> {
             padding: const EdgeInsets.all(48),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: _isConnected ? cs.primaryContainer : cs.surfaceContainerHighest,
+              color: _isConnected
+                  ? cs.primaryContainer
+                  : cs.surfaceContainerHighest,
               boxShadow: _isConnected
-                  ? [BoxShadow(color: cs.primary.withValues(alpha: 0.3), blurRadius: 48, spreadRadius: 2)]
+                  ? [
+                      BoxShadow(
+                        color: cs.primary.withValues(alpha: 0.3),
+                        blurRadius: 48,
+                        spreadRadius: 2,
+                      ),
+                    ]
                   : [],
             ),
-            child: Icon(Icons.vpn_lock_rounded, size: 100, color: _isConnected ? cs.primary : cs.onSurfaceVariant),
+            child: Icon(
+              Icons.vpn_lock_rounded,
+              size: 100,
+              color: _isConnected ? cs.primary : cs.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 28),
           Center(
@@ -1373,7 +1628,10 @@ class _MainNavigationState extends State<MainNavigation> {
                   ),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -1381,24 +1639,37 @@ class _MainNavigationState extends State<MainNavigation> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if ((_displayCountryCodeFromRaw(_selectedServer!) ?? '').length == 2)
+                            if ((_displayCountryCodeFromRaw(_selectedServer!) ??
+                                        '')
+                                    .length ==
+                                2)
                               Padding(
                                 padding: const EdgeInsets.only(right: 10),
                                 child: Text(
-                                  _countryCodeToEmoji(_displayCountryCodeFromRaw(_selectedServer!)!),
+                                  _countryCodeToEmoji(
+                                    _displayCountryCodeFromRaw(
+                                      _selectedServer!,
+                                    )!,
+                                  ),
                                   style: const TextStyle(fontSize: 22),
                                 ),
                               ),
                             Text(
                               _displayServerNameFromRaw(_selectedServer!),
-                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                              ),
                             ),
                           ],
                         )
                       else
                         Text(
                           s.selectServer,
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
                         ),
                       const SizedBox(height: 6),
                       Row(
@@ -1419,7 +1690,8 @@ class _MainNavigationState extends State<MainNavigation> {
                                   s.disconnected,
                                   style: TextStyle(
                                     color: cs.primary,
-                                    fontFamily: GoogleFonts.robotoMono().fontFamily,
+                                    fontFamily:
+                                        GoogleFonts.robotoMono().fontFamily,
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -1427,14 +1699,18 @@ class _MainNavigationState extends State<MainNavigation> {
                               }
 
                               final ip = _ipInfo.ip.trim();
-                              final hasRealIp = ip.isNotEmpty && ip != "..." && ip != s.disconnected;
+                              final hasRealIp =
+                                  ip.isNotEmpty &&
+                                  ip != "..." &&
+                                  ip != s.disconnected;
 
                               if (!hasRealIp) {
                                 return Text(
                                   s.disconnected,
                                   style: TextStyle(
                                     color: cs.primary,
-                                    fontFamily: GoogleFonts.robotoMono().fontFamily,
+                                    fontFamily:
+                                        GoogleFonts.robotoMono().fontFamily,
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -1444,18 +1720,33 @@ class _MainNavigationState extends State<MainNavigation> {
                               final hoverTarget = _isIpHovered ? 1.0 : 0.0;
                               return MouseRegion(
                                 cursor: SystemMouseCursors.click,
-                                onEnter: (_) => setState(() => _isIpHovered = true),
-                                onExit: (_) => setState(() => _isIpHovered = false),
+                                onEnter: (_) =>
+                                    setState(() => _isIpHovered = true),
+                                onExit: (_) =>
+                                    setState(() => _isIpHovered = false),
                                 child: TweenAnimationBuilder<double>(
                                   duration: const Duration(milliseconds: 220),
                                   curve: Curves.easeOutCubic,
-                                  tween: Tween<double>(begin: 0, end: _isConnected ? hoverTarget : 1.0),
-                                    builder: (ctx, hoverT, _) {
-                                    final canBlur = _isConnected && (_blurIpEnabled);
-                                    final frostedBlurSigma = canBlur ? (lerpDouble(12, 0.0, hoverT) ?? 0.0) : 0.0;
-                                    final textBlurSigma = canBlur ? (lerpDouble(10, 0.0, hoverT) ?? 0.0) : 0.0;
-                                    final frostedAlpha = canBlur ? (lerpDouble(0.12, 0.06, hoverT) ?? 0.06) : 0.06;
-                                    final textOpacity = canBlur ? (lerpDouble(0.85, 1.0, hoverT) ?? 1.0) : 1.0;
+                                  tween: Tween<double>(
+                                    begin: 0,
+                                    end: _isConnected ? hoverTarget : 1.0,
+                                  ),
+                                  builder: (ctx, hoverT, _) {
+                                    final canBlur =
+                                        _isConnected && (_blurIpEnabled);
+                                    final frostedBlurSigma = canBlur
+                                        ? (lerpDouble(12, 0.0, hoverT) ?? 0.0)
+                                        : 0.0;
+                                    final textBlurSigma = canBlur
+                                        ? (lerpDouble(10, 0.0, hoverT) ?? 0.0)
+                                        : 0.0;
+                                    final frostedAlpha = canBlur
+                                        ? (lerpDouble(0.12, 0.06, hoverT) ??
+                                              0.06)
+                                        : 0.06;
+                                    final textOpacity = canBlur
+                                        ? (lerpDouble(0.85, 1.0, hoverT) ?? 1.0)
+                                        : 1.0;
 
                                     return ClipRRect(
                                       borderRadius: BorderRadius.circular(10),
@@ -1465,10 +1756,18 @@ class _MainNavigationState extends State<MainNavigation> {
                                           sigmaY: frostedBlurSigma,
                                         ),
                                         child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
                                           decoration: BoxDecoration(
-                                            color: cs.surfaceContainerHighest.withValues(alpha: frostedAlpha),
-                                            borderRadius: BorderRadius.circular(10),
+                                            color: cs.surfaceContainerHighest
+                                                .withValues(
+                                                  alpha: frostedAlpha,
+                                                ),
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
                                           ),
                                           child: Center(
                                             child: Opacity(
@@ -1482,7 +1781,9 @@ class _MainNavigationState extends State<MainNavigation> {
                                                   ip,
                                                   style: TextStyle(
                                                     color: cs.primary,
-                                                    fontFamily: GoogleFonts.robotoMono().fontFamily,
+                                                    fontFamily:
+                                                        GoogleFonts.robotoMono()
+                                                            .fontFamily,
                                                     fontSize: 13.5,
                                                     fontWeight: FontWeight.w600,
                                                     letterSpacing: 0.2,
@@ -1510,18 +1811,28 @@ class _MainNavigationState extends State<MainNavigation> {
           AnimatedSize(
             duration: const Duration(milliseconds: 300),
             curve: Curves.easeInOut,
-            child: _coreService.currentMode == CoreService.modeProxy && _isConnected
+            child:
+                _coreService.currentMode == CoreService.modeProxy &&
+                    _isConnected
                 ? Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: Card(
                       elevation: 1,
                       color: cs.tertiaryContainer.withValues(alpha: 0.3),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                       child: const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 10,
+                        ),
                         child: Text(
                           "SOCKS5/HTTP: 127.0.0.1:2080",
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                     ),
@@ -1536,17 +1847,29 @@ class _MainNavigationState extends State<MainNavigation> {
               onPressed: _handleConnect,
               style: FilledButton.styleFrom(
                 backgroundColor: _isConnected ? cs.errorContainer : cs.primary,
-                foregroundColor: _isConnected ? cs.onErrorContainer : cs.onPrimary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                foregroundColor: _isConnected
+                    ? cs.onErrorContainer
+                    : cs.onPrimary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
                 elevation: 2,
               ),
-              icon: Icon(_isConnected ? Icons.stop_circle_outlined : Icons.power_settings_new_rounded, size: 22),
+              icon: Icon(
+                _isConnected
+                    ? Icons.stop_circle_outlined
+                    : Icons.power_settings_new_rounded,
+                size: 22,
+              ),
               label: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 200),
                 child: Text(
                   _isConnected ? s.disconnect : s.connect,
                   key: ValueKey(_isConnected),
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                  ),
                 ),
               ),
             ),
@@ -1556,11 +1879,17 @@ class _MainNavigationState extends State<MainNavigation> {
     ),
   );
 
-  Future<void> _selectInSelector(MihomoSelectorGroup group, String nodeName) async {
+  Future<void> _selectInSelector(
+    MihomoSelectorGroup group,
+    String nodeName,
+  ) async {
     if (!group.isSelectable) return;
     final ok = await _coreService.selectInSelector(group.name, nodeName);
     if (!mounted || !ok) return;
-    setState(() => _selectedServer = nodeName);
+    setState(() {
+      _selectedServer = nodeName;
+      _reloadServersData();
+    });
     _emitConfigChange({
       ...widget.config,
       'selectedServer': nodeName,
@@ -1573,7 +1902,9 @@ class _MainNavigationState extends State<MainNavigation> {
         final candidate = await _coreService.fetchPublicIP();
         if (!mounted) return;
         final candidateIp = candidate.ip.trim();
-        if (candidateIp.isNotEmpty && candidateIp != '...' && previousIp.trim() != candidateIp) {
+        if (candidateIp.isNotEmpty &&
+            candidateIp != '...' &&
+            previousIp.trim() != candidateIp) {
           latest = candidate;
           break;
         }
@@ -1593,16 +1924,40 @@ class _MainNavigationState extends State<MainNavigation> {
     }
     if (nodes.isEmpty) return const SizedBox.shrink();
     if (_sortByPing) {
-      nodes.sort((a, b) => (_pingByServer[a] ?? 999999).compareTo(_pingByServer[b] ?? 999999));
+      nodes.sort(
+        (a, b) =>
+            (_pingByServer[a] ?? 999999).compareTo(_pingByServer[b] ?? 999999),
+      );
     }
     return Card(
       elevation: 2,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: CustomExpansionTile(
-        initiallyExpanded: true,
-        title: Text(group.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text('${group.type}${group.now != null ? ' • ${_displayServerNameFromRaw(group.now!)}' : ''}'),
+        initiallyExpanded: false,
+        title: Text(
+          group.name,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: Text(
+          '${group.type}${group.now != null ? ' • ${_displayServerNameFromRaw(group.now!)}' : ''}',
+        ),
+        trailing: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          margin: const EdgeInsets.only(right: 4),
+          decoration: BoxDecoration(
+            color: cs.primaryContainer,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            '${group.all.length}',
+            style: TextStyle(
+              color: cs.onPrimaryContainer,
+              fontWeight: FontWeight.w600,
+              fontSize: 12,
+            ),
+          ),
+        ),
         children: nodes.map((node) {
           final isSelected = group.now == node;
           final pingMs = _pingByServer[node];
@@ -1611,22 +1966,32 @@ class _MainNavigationState extends State<MainNavigation> {
             margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             elevation: isSelected ? 2 : 0,
             color: isSelected ? cs.primaryContainer : cs.surface,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 6,
+              ),
               leading: Icon(
                 group.isSelectable ? Icons.public : Icons.auto_awesome_rounded,
                 size: 26,
               ),
               title: Text(
                 _displayServerNameFromRaw(node),
-                style: TextStyle(fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500),
+                style: TextStyle(
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                ),
               ),
               subtitle: pingMs == null
                   ? null
                   : Text(
                       pingMs == 0 ? s.timedOut : '$pingMs ms',
-                      style: TextStyle(color: pingMs == 0 ? Colors.red : cs.onSurfaceVariant, fontSize: 13),
+                      style: TextStyle(
+                        color: pingMs == 0 ? Colors.red : cs.onSurfaceVariant,
+                        fontSize: 13,
+                      ),
                     ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -1644,17 +2009,26 @@ class _MainNavigationState extends State<MainNavigation> {
                       } else {
                         newFavorites.add(node);
                       }
-                      _emitConfigChange({...widget.config, 'favorites': newFavorites});
+                      _emitConfigChange({
+                        ...widget.config,
+                        'favorites': newFavorites,
+                      });
                     },
                   ),
                   AnimatedOpacity(
                     duration: const Duration(milliseconds: 200),
                     opacity: isSelected ? 1 : 0,
-                    child: Icon(Icons.check_circle, color: cs.primary, size: 20),
+                    child: Icon(
+                      Icons.check_circle,
+                      color: cs.primary,
+                      size: 20,
+                    ),
                   ),
                 ],
               ),
-              onTap: group.isSelectable ? () => _selectInSelector(group, node) : null,
+              onTap: group.isSelectable
+                  ? () => _selectInSelector(group, node)
+                  : null,
             ),
           );
         }).toList(),
@@ -1662,11 +2036,41 @@ class _MainNavigationState extends State<MainNavigation> {
     );
   }
 
+  Future<void> _selectActiveProfile(SubscriptionGroup group) async {
+    _coreService.applyActiveSubscriptionId(group.id);
+    setState(() {
+      _subscriptionName = group.name;
+      _reloadServersData();
+    });
+    _emitConfigChange({
+      ...widget.config,
+      'activeSubscriptionId': group.id,
+      'subscriptionName': group.name,
+    });
+    if (_isConnected) {
+      await _coreService.stop();
+      final started = await _coreService.initAndStart();
+      if (!mounted) return;
+      if (!started) {
+        setState(() {
+          _isConnected = false;
+          _ipInfo = IpInfo(s.disconnected, null);
+        });
+        await _updateTrayMenu();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.connectFailed)),
+        );
+      } else {
+        setState(() => _reloadServersData());
+      }
+    }
+  }
+
   Widget _servers(ColorScheme cs) => FutureBuilder<List<SubscriptionGroup>>(
-    future: _coreService.getSubscriptionGroups(),
+    future: _subscriptionsFuture,
     builder: (context, snap) {
       final groups = snap.data ?? const <SubscriptionGroup>[];
-      final customFuture = _coreService.getServerEntries();
       final favorites = widget.config['favorites'] as List<String>? ?? [];
       return Column(
         children: [
@@ -1678,36 +2082,38 @@ class _MainNavigationState extends State<MainNavigation> {
               children: [
                 ActionChip(
                   avatar: _isPingingAll
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
                       : const Icon(Icons.network_ping_rounded, size: 18),
                   label: Text(s.pingAll),
                   onPressed: _isPingingAll ? null : _pingAllServers,
                 ),
-                const SizedBox(width: 8),
                 FilterChip(
                   selected: _sortByPing,
                   label: Text(s.sortByPing),
                   onSelected: (_) => setState(() => _sortByPing = !_sortByPing),
-                  avatar: Icon(_sortByPing ? Icons.sort : Icons.sort_by_alpha, size: 18),
+                  avatar: Icon(
+                    _sortByPing ? Icons.sort : Icons.sort_by_alpha,
+                    size: 18,
+                  ),
                 ),
-                const SizedBox(width: 8),
                 ActionChip(
                   avatar: const Icon(Icons.add, size: 18),
                   label: Text(s.addServer),
                   onPressed: _showAddServerDialog,
                 ),
-                const SizedBox(width: 8),
-                ActionChip(
-                  avatar: const Icon(Icons.playlist_add, size: 18),
-                  label: Text(s.addSubscription),
-                  onPressed: _showAddSubscriptionDialog,
-                ),
-                const SizedBox(width: 8),
                 FilterChip(
                   selected: _showFavoritesOnly,
                   label: Text(s.showFavoritesOnly),
-                  onSelected: (_) => setState(() => _showFavoritesOnly = !_showFavoritesOnly),
-                  avatar: Icon(_showFavoritesOnly ? Icons.star : Icons.star_border, size: 18),
+                  onSelected: (_) =>
+                      setState(() => _showFavoritesOnly = !_showFavoritesOnly),
+                  avatar: Icon(
+                    _showFavoritesOnly ? Icons.star : Icons.star_border,
+                    size: 18,
+                  ),
                   checkmarkColor: cs.primary,
                   selectedColor: cs.primaryContainer,
                 ),
@@ -1716,14 +2122,20 @@ class _MainNavigationState extends State<MainNavigation> {
           ),
           Expanded(
             child: FutureBuilder<List<ServerEntry>>(
-              future: customFuture,
+              future: _customServersFuture,
               builder: (context, customSnap) {
-                final customList = (customSnap.data ?? const <ServerEntry>[]).where((e) => e.source == 'custom').toList();
+                final customList = (customSnap.data ?? const <ServerEntry>[])
+                    .where((e) => e.source == 'custom')
+                    .toList();
                 return FutureBuilder<List<MihomoSelectorGroup>>(
-                  future: _coreService.getSelectors(),
+                  future: _selectorsFuture,
                   builder: (context, selSnap) {
-                    final selectors = selSnap.data ?? const <MihomoSelectorGroup>[];
-                    final hasAnyServers = selectors.isNotEmpty || customList.isNotEmpty || groups.any((g) => g.servers.isNotEmpty);
+                    final selectors =
+                        selSnap.data ?? const <MihomoSelectorGroup>[];
+                    final hasAnyServers =
+                        selectors.isNotEmpty ||
+                        customList.isNotEmpty ||
+                        groups.any((g) => g.servers.isNotEmpty);
                     if (!hasAnyServers) {
                       return Center(
                         child: Padding(
@@ -1731,7 +2143,11 @@ class _MainNavigationState extends State<MainNavigation> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.cloud_off_rounded, size: 56, color: cs.onSurface.withValues(alpha: 0.3)),
+                              Icon(
+                                Icons.cloud_off_rounded,
+                                size: 56,
+                                color: cs.onSurface.withValues(alpha: 0.3),
+                              ),
                               const SizedBox(height: 16),
                               Text(
                                 s.noServersHint,
@@ -1747,29 +2163,119 @@ class _MainNavigationState extends State<MainNavigation> {
                       );
                     }
                     return ListView(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
                       children: [
                         ...selectors.map((g) => _selectorGroupCard(g, cs)),
-                        ...groups.map((group) {
-                      final list = [...group.servers];
-                      if (_showFavoritesOnly) {
-                        list.retainWhere((e) => favorites.contains(e.name));
-                      }
-                      if (list.isEmpty) return const SizedBox.shrink();
-                      if (_sortByPing) {
-                        list.sort((a, b) => (_pingByServer[a.name] ?? 999999).compareTo(_pingByServer[b.name] ?? 999999));
-                      }
+                        if (customList.isNotEmpty)
+                          Card(
+                            elevation: 2,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: CustomExpansionTile(
+                              initiallyExpanded: false,
+                              childrenPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              title: Text(s.customServers),
+                              subtitle: Text(
+                                '${customList.length} ${s.proxiesCount}',
+                              ),
+                              children: customList
+                                  .where(
+                                    (e) =>
+                                        !_showFavoritesOnly ||
+                                        favorites.contains(e.name),
+                                  )
+                                  .map((entry) => _proxyTile(entry, cs))
+                                  .toList(),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
+  Widget _profiles(ColorScheme cs) => FutureBuilder<List<SubscriptionGroup>>(
+    future: _subscriptionsFuture,
+    builder: (context, snap) {
+      final groups = snap.data ?? const <SubscriptionGroup>[];
+      final activeId = _coreService.activeSubscriptionId ?? (groups.isNotEmpty ? groups.first.id : null);
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                FilledButton.icon(
+                  onPressed: _showAddSubscriptionDialog,
+                  icon: const Icon(Icons.playlist_add),
+                  label: Text(s.addSubscription),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: groups.isEmpty
+                ? Center(
+                    child: Text(
+                      s.noServersHint,
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: cs.onSurface.withValues(alpha: 0.4),
+                      ),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    children: groups.map((group) {
+                      final isActive = group.id == activeId;
                       return GestureDetector(
-                        onSecondaryTapDown: (details) => _showSubscriptionContextMenu(group, details.globalPosition),
+                        onSecondaryTapDown: (details) =>
+                            _showSubscriptionContextMenu(
+                              group,
+                              details.globalPosition,
+                            ),
                         child: Card(
-                          elevation: 2,
+                          elevation: isActive ? 2 : 1,
+                          color: isActive ? cs.primaryContainer : null,
                           clipBehavior: Clip.antiAlias,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(18),
                           ),
-                          child: CustomExpansionTile(
-                            title: Text(group.name),
-                            subtitle: Text('${list.length} ${s.proxiesCount}'),
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            leading: Icon(
+                              isActive ? Icons.check_circle_rounded : Icons.cloud_done_outlined,
+                              color: cs.primary,
+                            ),
+                            title: Text(
+                              group.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${group.servers.length} ${s.proxiesCount}',
+                            ),
+                            onTap: isActive ? null : () => _selectActiveProfile(group),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -1781,41 +2287,24 @@ class _MainNavigationState extends State<MainNavigation> {
                                 IconButton(
                                   icon: const Icon(Icons.edit),
                                   tooltip: s.renameSubscription,
-                                  onPressed: () => _showRenameSubscriptionDialog(group),
+                                  onPressed: () =>
+                                      _showRenameSubscriptionDialog(group),
                                 ),
                                 IconButton(
-                                  icon: const Icon(Icons.delete_outline_rounded),
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                  ),
                                   tooltip: s.deleteSubscription,
                                   onPressed: () => _deleteSubscription(group),
                                 ),
                               ],
                             ),
-                            children: list.map((entry) => _proxyTile(entry, cs)).toList(),
                           ),
                         ),
                       );
-                    }),
-                      if (customList.isNotEmpty)
-                      Card(
-                        elevation: 2,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: CustomExpansionTile(
-                          initiallyExpanded: false,
-                          childrenPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          title: Text(s.customServers),
-                          subtitle: Text('${customList.length} ${s.proxiesCount}'),
-                          children: customList.where((e) => !_showFavoritesOnly || favorites.contains(e.name)).map((entry) => _proxyTile(entry, cs)).toList(),
-                        ),
-                      ),
-                  ],
-                );
-                  },
-                );
-              },
-            ),
-          )
+                    }).toList(),
+                  ),
+          ),
         ],
       );
     },
@@ -1827,19 +2316,28 @@ class _MainNavigationState extends State<MainNavigation> {
     final favorites = widget.config['favorites'] as List<String>? ?? [];
     final isFavorite = favorites.contains(entry.name);
     return GestureDetector(
-      onSecondaryTapDown: (details) => _showServerContextMenu(entry, details.globalPosition),
+      onSecondaryTapDown: (details) =>
+          _showServerContextMenu(entry, details.globalPosition),
       child: Card(
         margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         elevation: isSelected ? 2 : 0,
         color: isSelected ? cs.primaryContainer : cs.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 8,
+          ),
           leading: const Padding(
             padding: EdgeInsets.only(right: 8),
             child: Icon(Icons.public, size: 28),
           ),
-          title: Text(_displayServerName(entry), style: TextStyle(fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500)),
+          title: Text(
+            _displayServerName(entry),
+            style: TextStyle(
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
           subtitle: Text(
             pingMs == null
                 ? _proxyTypeFromLink(entry.link)
@@ -1865,7 +2363,10 @@ class _MainNavigationState extends State<MainNavigation> {
                   } else {
                     newFavorites.add(entry.name);
                   }
-                  _emitConfigChange({...widget.config, 'favorites': newFavorites});
+                  _emitConfigChange({
+                    ...widget.config,
+                    'favorites': newFavorites,
+                  });
                 },
               ),
               AnimatedOpacity(
@@ -1876,6 +2377,26 @@ class _MainNavigationState extends State<MainNavigation> {
             ],
           ),
           onTap: () async {
+            if (_coreService.isRunning || entry.link.isEmpty) {
+              final selectors = await _coreService.getSelectors();
+              final targetGroup = selectors
+                  .cast<MihomoSelectorGroup?>()
+                  .firstWhere(
+                    (g) =>
+                        g != null &&
+                        g.isSelectable &&
+                        g.all.contains(entry.name),
+                    orElse: () =>
+                        selectors.cast<MihomoSelectorGroup?>().firstWhere(
+                          (g) => g != null && g.isSelectable,
+                          orElse: () => null,
+                        ),
+                  );
+              if (targetGroup != null) {
+                await _selectInSelector(targetGroup, entry.name);
+                return;
+              }
+            }
             final previousServer = _selectedServer;
             setState(() => _selectedServer = entry.name);
             final selected = await _coreService.selectServer(entry.name);
@@ -1888,8 +2409,6 @@ class _MainNavigationState extends State<MainNavigation> {
               return;
             }
             if (_isConnected) {
-              // Гарантированный рестарт ядра при смене сервера:
-              // иначе иногда config обновляется, но процесс/стек остаётся со старым.
               await _coreService.stop();
               final started = await _coreService.initAndStart();
               if (!mounted) return;
@@ -1898,9 +2417,11 @@ class _MainNavigationState extends State<MainNavigation> {
                   _isConnected = false;
                   _ipInfo = IpInfo(s.disconnected, null);
                 });
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(s.switchFailed)),
-                );
+                await _updateTrayMenu();
+                if (!mounted) return;
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(s.switchFailed)));
                 return;
               }
             }
@@ -1919,7 +2440,9 @@ class _MainNavigationState extends State<MainNavigation> {
               if (!mounted) return;
 
               final candidateIp = candidate.ip.trim();
-              if (candidateIp.isNotEmpty && candidateIp != '...' && previousIp.trim() != candidateIp) {
+              if (candidateIp.isNotEmpty &&
+                  candidateIp != '...' &&
+                  previousIp.trim() != candidateIp) {
                 latest = candidate;
                 break;
               }
@@ -1936,14 +2459,26 @@ class _MainNavigationState extends State<MainNavigation> {
     );
   }
 
-  Future<void> _showServerContextMenu(ServerEntry entry, Offset position) async {
+  Future<void> _showServerContextMenu(
+    ServerEntry entry,
+    Offset position,
+  ) async {
     final selected = await showMenu<String>(
       context: context,
-      position: RelativeRect.fromLTRB(position.dx, position.dy, position.dx, position.dy),
+      position: RelativeRect.fromLTRB(
+        position.dx,
+        position.dy,
+        position.dx,
+        position.dy,
+      ),
       items: [
         PopupMenuItem(
           value: 'export',
-          child: ListTile(dense: true, leading: const Icon(Icons.ios_share_rounded), title: Text(s.exportServer)),
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.ios_share_rounded),
+            title: Text(s.exportServer),
+          ),
         ),
         if (entry.source == 'custom')
           PopupMenuItem(
@@ -1951,12 +2486,16 @@ class _MainNavigationState extends State<MainNavigation> {
             child: ListTile(
               dense: true,
               leading: const Icon(Icons.edit),
-              title: const Text('Переименовать'),
+              title: Text(s.renameSubscription),
             ),
           ),
         PopupMenuItem(
           value: 'delete',
-          child: ListTile(dense: true, leading: const Icon(Icons.delete_outline_rounded), title: Text(s.deleteServer)),
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.delete_outline_rounded),
+            title: Text(s.deleteServer),
+          ),
         ),
       ],
     );
@@ -1976,17 +2515,27 @@ class _MainNavigationState extends State<MainNavigation> {
     final ok = await _coreService.deleteServer(entry);
     if (!mounted) return;
     if (ok) {
-      final favorites = List<String>.from(widget.config['favorites'] as List<String>? ?? []);
+      final favorites = List<String>.from(
+        widget.config['favorites'] as List<String>? ?? [],
+      );
       favorites.remove(entry.name);
       if (_selectedServer == entry.name) {
         _selectedServer = null;
         _ipInfo = IpInfo(s.disconnected, null);
       }
-      _emitConfigChange({...widget.config, 'favorites': favorites, 'selectedServer': _selectedServer});
-      setState(() {});
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.serverDeleted)));
+      _emitConfigChange({
+        ...widget.config,
+        'favorites': favorites,
+        'selectedServer': _selectedServer,
+      });
+      setState(() => _reloadServersData());
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(s.serverDeleted)));
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.serverDeleteFailed)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(s.serverDeleteFailed)));
     }
   }
 
@@ -2002,26 +2551,42 @@ class _MainNavigationState extends State<MainNavigation> {
             children: [
               Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-                child: QrImageView(data: entry.link, version: QrVersions.auto, size: 220, backgroundColor: Colors.white),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: QrImageView(
+                  data: entry.link,
+                  version: QrVersions.auto,
+                  size: 220,
+                  backgroundColor: Colors.white,
+                ),
               ),
               const SizedBox(height: 16),
               TextField(
                 controller: TextEditingController(text: entry.link),
                 readOnly: true,
                 maxLines: 3,
-                decoration: InputDecoration(labelText: s.serverLink, border: const OutlineInputBorder()),
+                decoration: InputDecoration(
+                  labelText: s.serverLink,
+                  border: const OutlineInputBorder(),
+                ),
               ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.cancel)),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.cancel),
+          ),
           FilledButton.icon(
             onPressed: () {
               Clipboard.setData(ClipboardData(text: entry.link));
               Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.linkCopied)));
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(s.linkCopied)));
             },
             icon: const Icon(Icons.copy_rounded),
             label: Text(s.copyLink),
@@ -2036,48 +2601,63 @@ class _MainNavigationState extends State<MainNavigation> {
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Переименовать'),
+        title: Text(s.renameSubscription),
         content: SizedBox(
           width: 420,
           child: TextField(
             controller: nameCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Имя',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              labelText: s.name,
+              border: const OutlineInputBorder(),
             ),
             autofocus: true,
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.cancel)),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.cancel),
+          ),
           FilledButton(
             onPressed: () async {
               final newName = nameCtrl.text.trim();
               final ok = await _coreService.renameCustomServer(
                 entry: entry,
                 newName: newName,
-                fallbackNameFromLink: _decodeDisplayName(_displayServerNameFromRaw(entry.link)),
+                fallbackNameFromLink: _decodeDisplayName(
+                  _displayServerNameFromRaw(entry.link),
+                ),
               );
               if (!ctx.mounted || !mounted) return;
               Navigator.pop(ctx);
               if (!ok) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(s.serverAddFailed)),
-                );
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(s.serverAddFailed)));
                 return;
               }
 
-              final favorites = List<String>.from(widget.config['favorites'] as List<String>? ?? []);
+              final favorites = List<String>.from(
+                widget.config['favorites'] as List<String>? ?? [],
+              );
               // Обновим локальный state через полную подгрузку избранного/выбранного
               if (_selectedServer == entry.name) {
-                setState(() => _selectedServer = newName.isNotEmpty ? newName : entry.name);
+                setState(
+                  () => _selectedServer = newName.isNotEmpty
+                      ? newName
+                      : entry.name,
+                );
               }
               if (_selectedServer != null && favorites.contains(entry.name)) {
                 favorites.remove(entry.name);
                 if (newName.isNotEmpty) favorites.add(newName);
               }
-              _emitConfigChange({...widget.config, 'favorites': favorites, 'selectedServer': _selectedServer});
-              setState(() {});
+              _emitConfigChange({
+                ...widget.config,
+                'favorites': favorites,
+                'selectedServer': _selectedServer,
+              });
+              setState(() => _reloadServersData());
             },
             child: Text(s.save),
           ),
@@ -2086,54 +2666,73 @@ class _MainNavigationState extends State<MainNavigation> {
     );
   }
 
-  Widget _settings(ColorScheme cs) => ListView(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16), children: [
-    _sectionHeader(s.about, cs),
-    Card(
-      elevation: 0,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: ListTile(
-        leading: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: cs.primaryContainer,
-            borderRadius: BorderRadius.circular(12),
+  Widget _settings(ColorScheme cs) => ListView(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+    children: [
+      _sectionHeader(s.about, cs),
+      Card(
+        elevation: 0,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: ListTile(
+          leading: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: cs.primaryContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.info_outline, color: cs.primary),
           ),
-          child: Icon(Icons.info_outline, color: cs.primary),
+          title: Text(
+            s.about,
+            style: const TextStyle(fontWeight: FontWeight.w500),
+          ),
+          subtitle: const Text("Axis v1.3.1"),
+          trailing: Icon(
+            Icons.open_in_new_rounded,
+            size: 22,
+            color: cs.onSurfaceVariant,
+          ),
+          onTap: () async {
+            final Uri url = Uri.parse('https://github.com/hrdcoreee/axis');
+            if (!await launchUrl(url)) debugPrint("Error launch url");
+          },
         ),
-        title: Text(s.about, style: const TextStyle(fontWeight: FontWeight.w500)),
-        subtitle: const Text("Axis v1.5.1"),
-        trailing: Icon(Icons.open_in_new_rounded, size: 22, color: cs.onSurfaceVariant),
-        onTap: () async {
-          final Uri url = Uri.parse('https://github.com/swzxu/axis');
-          if (!await launchUrl(url)) debugPrint("Error launch url");
-        },
       ),
-    ),
-    const SizedBox(height: 28),
-    _sectionHeader(s.settingsLabel, cs),
-    _settingsSectionTile(
-      cs: cs,
-      icon: Icons.public_rounded,
-      title: s.networkSettings,
-      subtitle: s.networkSettingsDesc,
-      onTap: () => _openSettingsPage(s.networkSettings, Icons.public_rounded, _networkSettings),
-    ),
-    _settingsSectionTile(
-      cs: cs,
-      icon: Icons.apps_rounded,
-      title: s.appSettings,
-      subtitle: s.appSettingsDesc,
-      onTap: () => _openSettingsPage(s.appSettings, Icons.apps_rounded, _appSettings),
-    ),
-    _settingsSectionTile(
-      cs: cs,
-      icon: Icons.palette_rounded,
-      title: s.interfaceSettings,
-      subtitle: s.interfaceSettingsDesc,
-      onTap: () => _openSettingsPage(s.interfaceSettings, Icons.palette_rounded, _interfaceSettings),
-    ),
-  ]);
+      const SizedBox(height: 28),
+      _sectionHeader(s.settingsLabel, cs),
+      _settingsSectionTile(
+        cs: cs,
+        icon: Icons.public_rounded,
+        title: s.networkSettings,
+        subtitle: s.networkSettingsDesc,
+        onTap: () => _openSettingsPage(
+          s.networkSettings,
+          Icons.public_rounded,
+          _networkSettings,
+        ),
+      ),
+      _settingsSectionTile(
+        cs: cs,
+        icon: Icons.apps_rounded,
+        title: s.appSettings,
+        subtitle: s.appSettingsDesc,
+        onTap: () =>
+            _openSettingsPage(s.appSettings, Icons.apps_rounded, _appSettings),
+      ),
+      _settingsSectionTile(
+        cs: cs,
+        icon: Icons.palette_rounded,
+        title: s.interfaceSettings,
+        subtitle: s.interfaceSettingsDesc,
+        onTap: () => _openSettingsPage(
+          s.interfaceSettings,
+          Icons.palette_rounded,
+          _interfaceSettings,
+        ),
+      ),
+    ],
+  );
 
   Widget _settingsSectionTile({
     required ColorScheme cs,
@@ -2163,39 +2762,50 @@ class _MainNavigationState extends State<MainNavigation> {
     ),
   );
 
-  void _openSettingsPage(String title, IconData icon, List<Widget> Function(ColorScheme) childrenBuilder) {
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (routeContext) {
-        return StatefulBuilder(
-          builder: (pageContext, setPageState) {
-            final pageCs = Theme.of(pageContext).colorScheme;
-            _settingsPageRefresh = () {
-              if (pageContext.mounted) {
-                setPageState(() {});
-              }
-            };
-            return Scaffold(
-              backgroundColor: pageCs.surface,
-              appBar: AppBar(
-                title: Row(
-                  children: [
-                    Icon(icon, color: pageCs.primary),
-                    const SizedBox(width: 12),
-                    Text(title),
-                  ],
-                ),
-              ),
-              body: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                children: childrenBuilder(pageCs),
-              ),
-            );
-          },
-        );
-      },
-    )).whenComplete(() {
-      _settingsPageRefresh = null;
-    });
+  void _openSettingsPage(
+    String title,
+    IconData icon,
+    List<Widget> Function(ColorScheme) childrenBuilder,
+  ) {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (routeContext) {
+              return StatefulBuilder(
+                builder: (pageContext, setPageState) {
+                  final pageCs = Theme.of(pageContext).colorScheme;
+                  _settingsPageRefresh = () {
+                    if (pageContext.mounted) {
+                      setPageState(() {});
+                    }
+                  };
+                  return Scaffold(
+                    backgroundColor: pageCs.surface,
+                    appBar: AppBar(
+                      title: Row(
+                        children: [
+                          Icon(icon, color: pageCs.primary),
+                          const SizedBox(width: 12),
+                          Text(title),
+                        ],
+                      ),
+                    ),
+                    body: ListView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 16,
+                      ),
+                      children: childrenBuilder(pageCs),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+        )
+        .whenComplete(() {
+          _settingsPageRefresh = null;
+        });
   }
 
   List<Widget> _networkSettings(ColorScheme cs) => [
@@ -2205,36 +2815,82 @@ class _MainNavigationState extends State<MainNavigation> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: RadioGroup<String>(
         groupValue: _coreService.currentMode,
-        onChanged: (v) {
-          if (_isConnected || v == null) return;
+        onChanged: (v) async {
+          if (v == null || v == _coreService.currentMode) return;
+          if (v == CoreService.modeTun) {
+            final tunReady = await _ensureTunReady();
+            if (!tunReady) return;
+          }
           _coreService.currentMode = v;
           final tunEnabled = v == CoreService.modeTun;
-          _coreService.applySettings(CoreSettings(
-            tunEnabled: tunEnabled,
-            customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
-            dnsPrimary: _dnsPrimaryController.text.trim(),
-            dnsSecondary: _dnsSecondaryController.text.trim(),
-            routingRules: widget.config['routingRules'] ?? '',
-          ));
-          _emitConfigChange({...widget.config, 'proxyMode': v, 'tunEnabled': tunEnabled});
+          _coreService.applySettings(
+            CoreSettings(
+              tunEnabled: tunEnabled,
+              customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
+              dnsPrimary: _dnsPrimaryController.text.trim(),
+              dnsSecondary: _dnsSecondaryController.text.trim(),
+              routingRules: widget.config['routingRules'] ?? '',
+            ),
+          );
+          _emitConfigChange({
+            ...widget.config,
+            'proxyMode': v,
+            'tunEnabled': tunEnabled,
+          });
+          if (_isConnected) {
+            await _coreService.stop();
+            final started = await _coreService.initAndStart();
+            if (!mounted) return;
+            if (!started) {
+              setState(() {
+                _isConnected = false;
+                _ipInfo = IpInfo(s.disconnected, null);
+              });
+              await _updateTrayMenu();
+              if (!mounted) return;
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(s.connectFailed)));
+            }
+          }
         },
-        child: Column(children: [
-          RadioListTile<String>(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            title: Text(s.sysProxy, style: const TextStyle(fontWeight: FontWeight.w500)),
-            value: "Системный прокси",
-          ),
-          RadioListTile<String>(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            title: Text(s.simpleProxy, style: const TextStyle(fontWeight: FontWeight.w500)),
-            value: "Просто прокси",
-          ),
-          RadioListTile<String>(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            title: Text(s.tunMode, style: const TextStyle(fontWeight: FontWeight.w500)),
-            value: "TUN",
-          ),
-        ]),
+        child: Column(
+          children: [
+            RadioListTile<String>(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 4,
+              ),
+              title: Text(
+                s.sysProxy,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: "Системный прокси",
+            ),
+            RadioListTile<String>(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 4,
+              ),
+              title: Text(
+                s.simpleProxy,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: "Просто прокси",
+            ),
+            RadioListTile<String>(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 4,
+              ),
+              title: Text(
+                s.tunMode,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: "TUN",
+            ),
+          ],
+        ),
       ),
     ),
     const SizedBox(height: 28),
@@ -2248,16 +2904,21 @@ class _MainNavigationState extends State<MainNavigation> {
           children: [
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(s.customDns, style: const TextStyle(fontWeight: FontWeight.w500)),
+              title: Text(
+                s.customDns,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
               value: widget.config['customDnsEnabled'] ?? false,
               onChanged: (v) {
                 _emitConfigChange({...widget.config, 'customDnsEnabled': v});
-                _coreService.applySettings(CoreSettings(
-                  tunEnabled: widget.config['tunEnabled'] ?? false,
-                  customDnsEnabled: v,
-                  dnsPrimary: _dnsPrimaryController.text.trim(),
-                  dnsSecondary: _dnsSecondaryController.text.trim(),
-                ));
+                _coreService.applySettings(
+                  CoreSettings(
+                    tunEnabled: widget.config['tunEnabled'] ?? false,
+                    customDnsEnabled: v,
+                    dnsPrimary: _dnsPrimaryController.text.trim(),
+                    dnsSecondary: _dnsSecondaryController.text.trim(),
+                  ),
+                );
               },
             ),
             const SizedBox(height: 12),
@@ -2266,9 +2927,13 @@ class _MainNavigationState extends State<MainNavigation> {
               decoration: InputDecoration(
                 labelText: s.primaryDns,
                 border: const OutlineInputBorder(),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
               ),
-              onChanged: (v) => _emitConfigChange({...widget.config, 'dnsPrimary': v}),
+              onChanged: (v) =>
+                  _emitConfigChange({...widget.config, 'dnsPrimary': v}),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -2276,9 +2941,13 @@ class _MainNavigationState extends State<MainNavigation> {
               decoration: InputDecoration(
                 labelText: s.secondaryDns,
                 border: const OutlineInputBorder(),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
               ),
-              onChanged: (v) => _emitConfigChange({...widget.config, 'dnsSecondary': v}),
+              onChanged: (v) =>
+                  _emitConfigChange({...widget.config, 'dnsSecondary': v}),
             ),
           ],
         ),
@@ -2296,23 +2965,43 @@ class _MainNavigationState extends State<MainNavigation> {
           setState(() => _pingMode = v);
           _emitConfigChange({...widget.config, 'pingMode': v});
         },
-        child: Column(children: [
-          RadioListTile<String>(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            title: Text(s.pingProxy, style: const TextStyle(fontWeight: FontWeight.w500)),
-            value: 'proxy',
-          ),
-          RadioListTile<String>(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            title: Text(s.pingTcp, style: const TextStyle(fontWeight: FontWeight.w500)),
-            value: 'tcp',
-          ),
-          RadioListTile<String>(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            title: Text(s.pingIcmp, style: const TextStyle(fontWeight: FontWeight.w500)),
-            value: 'icmp',
-          ),
-        ]),
+        child: Column(
+          children: [
+            RadioListTile<String>(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 4,
+              ),
+              title: Text(
+                s.pingProxy,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: 'proxy',
+            ),
+            RadioListTile<String>(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 4,
+              ),
+              title: Text(
+                s.pingTcp,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: 'tcp',
+            ),
+            RadioListTile<String>(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 4,
+              ),
+              title: Text(
+                s.pingIcmp,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: 'icmp',
+            ),
+          ],
+        ),
       ),
     ),
     const SizedBox(height: 28),
@@ -2325,7 +3014,10 @@ class _MainNavigationState extends State<MainNavigation> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(s.routingRulesDesc, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
+            Text(
+              s.routingRulesDesc,
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+            ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: () => _showRoutingRulesDialog(),
@@ -2348,7 +3040,10 @@ class _MainNavigationState extends State<MainNavigation> {
         child: SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.rocket_launch_rounded),
-          title: Text(s.autoStart, style: const TextStyle(fontWeight: FontWeight.w500)),
+          title: Text(
+            s.autoStart,
+            style: const TextStyle(fontWeight: FontWeight.w500),
+          ),
           value: widget.config['autoStart'] ?? false,
           onChanged: (v) async {
             await _coreService.setAutoStart(v);
@@ -2367,7 +3062,10 @@ class _MainNavigationState extends State<MainNavigation> {
         child: SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.language_rounded),
-          title: Text(widget.config['isRussian'] ? s.russian : s.english, style: const TextStyle(fontWeight: FontWeight.w500)),
+          title: Text(
+            widget.config['isRussian'] ? s.russian : s.english,
+            style: const TextStyle(fontWeight: FontWeight.w500),
+          ),
           value: widget.config['isRussian'],
           onChanged: (v) {
             _emitConfigChange({...widget.config, 'isRussian': v});
@@ -2388,20 +3086,34 @@ class _MainNavigationState extends State<MainNavigation> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.power_settings_new_rounded),
-              title: Text(s.toggleConnection, style: const TextStyle(fontWeight: FontWeight.w500)),
+              title: Text(
+                s.toggleConnection,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (widget.config['hotkeyToggleConnection'] != null && widget.config['hotkeyToggleConnection'].toString().isNotEmpty)
+                  if (widget.config['hotkeyToggleConnection'] != null &&
+                      widget.config['hotkeyToggleConnection']
+                          .toString()
+                          .isNotEmpty)
                     IconButton(
                       icon: const Icon(Icons.clear, size: 18),
-                      onPressed: () => _emitConfigChange({...widget.config, 'hotkeyToggleConnection': ''}),
+                      onPressed: () => _emitConfigChange({
+                        ...widget.config,
+                        'hotkeyToggleConnection': '',
+                      }),
                       tooltip: s.clear,
                     ),
                   const SizedBox(width: 8),
                   OutlinedButton(
-                    onPressed: () => _showHotkeyDialog('hotkeyToggleConnection'),
-                    child: Text(widget.config['hotkeyToggleConnection'] ?? s.setHotkey),
+                    onPressed: () =>
+                        _showHotkeyDialog('hotkeyToggleConnection'),
+                    child: Text(
+                      (widget.config['hotkeyToggleConnection']?.toString().isNotEmpty == true)
+                          ? widget.config['hotkeyToggleConnection'].toString()
+                          : s.setHotkey,
+                    ),
                   ),
                 ],
               ),
@@ -2410,20 +3122,31 @@ class _MainNavigationState extends State<MainNavigation> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.visibility_rounded),
-              title: Text(s.toggleWindow, style: const TextStyle(fontWeight: FontWeight.w500)),
+              title: Text(
+                s.toggleWindow,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (widget.config['hotkeyToggleWindow'] != null && widget.config['hotkeyToggleWindow'].toString().isNotEmpty)
+                  if (widget.config['hotkeyToggleWindow'] != null &&
+                      widget.config['hotkeyToggleWindow'].toString().isNotEmpty)
                     IconButton(
                       icon: const Icon(Icons.clear, size: 18),
-                      onPressed: () => _emitConfigChange({...widget.config, 'hotkeyToggleWindow': ''}),
+                      onPressed: () => _emitConfigChange({
+                        ...widget.config,
+                        'hotkeyToggleWindow': '',
+                      }),
                       tooltip: s.clear,
                     ),
                   const SizedBox(width: 8),
                   OutlinedButton(
                     onPressed: () => _showHotkeyDialog('hotkeyToggleWindow'),
-                    child: Text(widget.config['hotkeyToggleWindow'] ?? s.setHotkey),
+                    child: Text(
+                      (widget.config['hotkeyToggleWindow']?.toString().isNotEmpty == true)
+                          ? widget.config['hotkeyToggleWindow'].toString()
+                          : s.setHotkey,
+                    ),
                   ),
                 ],
               ),
@@ -2445,26 +3168,46 @@ class _MainNavigationState extends State<MainNavigation> {
           if (v == null) return;
           _emitConfigChange({...widget.config, 'themeMode': v});
         },
-        child: Column(children: [
-          RadioListTile<String>(
-            secondary: const Icon(Icons.brightness_auto_rounded),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            title: Text(s.themeSystem, style: const TextStyle(fontWeight: FontWeight.w500)),
-            value: 'system',
-          ),
-          RadioListTile<String>(
-            secondary: const Icon(Icons.light_mode_rounded),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            title: Text(s.themeLight, style: const TextStyle(fontWeight: FontWeight.w500)),
-            value: 'light',
-          ),
-          RadioListTile<String>(
-            secondary: const Icon(Icons.dark_mode_rounded),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            title: Text(s.themeDark, style: const TextStyle(fontWeight: FontWeight.w500)),
-            value: 'dark',
-          ),
-        ]),
+        child: Column(
+          children: [
+            RadioListTile<String>(
+              secondary: const Icon(Icons.brightness_auto_rounded),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 4,
+              ),
+              title: Text(
+                s.themeSystem,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: 'system',
+            ),
+            RadioListTile<String>(
+              secondary: const Icon(Icons.light_mode_rounded),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 4,
+              ),
+              title: Text(
+                s.themeLight,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: 'light',
+            ),
+            RadioListTile<String>(
+              secondary: const Icon(Icons.dark_mode_rounded),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 4,
+              ),
+              title: Text(
+                s.themeDark,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: 'dark',
+            ),
+          ],
+        ),
       ),
     ),
     const SizedBox(height: 28),
@@ -2477,9 +3220,13 @@ class _MainNavigationState extends State<MainNavigation> {
         child: SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.wallpaper_rounded),
-          title: Text(s.useWallpaperAccent, style: const TextStyle(fontWeight: FontWeight.w500)),
+          title: Text(
+            s.useWallpaperAccent,
+            style: const TextStyle(fontWeight: FontWeight.w500),
+          ),
           value: widget.config['useSystemAccent'] ?? false,
-          onChanged: (v) => _emitConfigChange({...widget.config, 'useSystemAccent': v}),
+          onChanged: (v) =>
+              _emitConfigChange({...widget.config, 'useSystemAccent': v}),
         ),
       ),
     ),
@@ -2490,36 +3237,49 @@ class _MainNavigationState extends State<MainNavigation> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
         padding: const EdgeInsets.all(20),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-          ...[Colors.blue, Colors.green, Colors.orange, Colors.red].map((c) => 
-            GestureDetector(
-              onTap: () => widget.onColorChange(c), 
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: c,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: cs.outline.withValues(alpha: 0.3), width: 2),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            ...[Colors.blue, Colors.green, Colors.orange, Colors.red].map(
+              (c) => GestureDetector(
+                onTap: () => widget.onColorChange(c),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: c,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: cs.outline.withValues(alpha: 0.3),
+                      width: 2,
+                    ),
+                  ),
                 ),
               ),
-            )),
-          const SizedBox(width: 12),
-          IconButton.filledTonal(
-            onPressed: () => _showPicker(cs), 
-            icon: const Icon(Icons.colorize, size: 20),
-            style: IconButton.styleFrom(
-              minimumSize: const Size(44, 44),
             ),
-          ),
-        ]),
+            const SizedBox(width: 12),
+            IconButton.filledTonal(
+              onPressed: () => _showPicker(cs),
+              icon: const Icon(Icons.colorize, size: 20),
+              style: IconButton.styleFrom(minimumSize: const Size(44, 44)),
+            ),
+          ],
+        ),
       ),
     ),
   ];
 
   Widget _sectionHeader(String t, ColorScheme cs) => Padding(
-    padding: const EdgeInsets.only(left: 4, bottom: 12), 
-    child: Text(t, style: TextStyle(color: cs.primary, fontSize: 14, fontWeight: FontWeight.w700, letterSpacing: 0.5))
+    padding: const EdgeInsets.only(left: 4, bottom: 12),
+    child: Text(
+      t,
+      style: TextStyle(
+        color: cs.primary,
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.5,
+      ),
+    ),
   );
 
   void _showPicker(ColorScheme cs) {
@@ -2544,9 +3304,14 @@ class _MainNavigationState extends State<MainNavigation> {
         builder: (context, setDialogState) {
           final dialogCs = Theme.of(context).colorScheme;
           return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+            ),
             icon: Icon(Icons.palette_rounded, color: dialogCs.primary),
-            title: Text(s.appearance, style: const TextStyle(fontWeight: FontWeight.w700)),
+            title: Text(
+              s.appearance,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
             content: SizedBox(
               width: 360,
               child: Column(
@@ -2579,11 +3344,20 @@ class _MainNavigationState extends State<MainNavigation> {
                             color: color,
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: selected ? dialogCs.onSurface : dialogCs.outlineVariant,
+                              color: selected
+                                  ? dialogCs.onSurface
+                                  : dialogCs.outlineVariant,
                               width: selected ? 3 : 1,
                             ),
                           ),
-                          child: selected ? Icon(Icons.check_rounded, color: color.computeLuminance() > 0.5 ? Colors.black : Colors.white) : null,
+                          child: selected
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  color: color.computeLuminance() > 0.5
+                                      ? Colors.black
+                                      : Colors.white,
+                                )
+                              : null,
                         ),
                       );
                     }).toList(),
@@ -2594,7 +3368,10 @@ class _MainNavigationState extends State<MainNavigation> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: Text(s.cancel, style: const TextStyle(fontWeight: FontWeight.w500)),
+                child: Text(
+                  s.cancel,
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
               ),
               FilledButton(
                 onPressed: () {
@@ -2602,7 +3379,10 @@ class _MainNavigationState extends State<MainNavigation> {
                   _settingsPageRefresh?.call();
                   Navigator.pop(ctx);
                 },
-                child: Text(s.ok, style: const TextStyle(fontWeight: FontWeight.w600)),
+                child: Text(
+                  s.ok,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           );
@@ -2610,6 +3390,7 @@ class _MainNavigationState extends State<MainNavigation> {
       ),
     );
   }
+
   void _showHotkeyDialog(String hotkeyKey) {
     String capturedHotkey = '';
     final focusNode = FocusNode()..requestFocus();
@@ -2622,19 +3403,28 @@ class _MainNavigationState extends State<MainNavigation> {
             if (event is KeyDownEvent) {
               final key = event.logicalKey;
               final modifiers = <String>[];
-              if (HardwareKeyboard.instance.isShiftPressed) modifiers.add('Shift');
-              if (HardwareKeyboard.instance.isControlPressed) modifiers.add('Ctrl');
+              if (HardwareKeyboard.instance.isShiftPressed)
+                modifiers.add('Shift');
+              if (HardwareKeyboard.instance.isControlPressed)
+                modifiers.add('Ctrl');
               if (HardwareKeyboard.instance.isAltPressed) modifiers.add('Alt');
               final keyName = key.keyLabel;
               if (keyName.isNotEmpty && keyName.length <= 1) {
-                capturedHotkey = modifiers.isEmpty ? keyName : '${modifiers.join('+')}+$keyName';
+                capturedHotkey = modifiers.isEmpty
+                    ? keyName
+                    : '${modifiers.join('+')}+$keyName';
                 setState(() {});
               }
             }
           },
           child: AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-            title: Text(s.setHotkey, style: const TextStyle(fontWeight: FontWeight.w600)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+            ),
+            title: Text(
+              s.setHotkey,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
             content: Container(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -2645,7 +3435,9 @@ class _MainNavigationState extends State<MainNavigation> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Text(
@@ -2653,7 +3445,9 @@ class _MainNavigationState extends State<MainNavigation> {
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
-                        color: capturedHotkey.isEmpty ? Theme.of(context).colorScheme.onSurfaceVariant : Theme.of(context).colorScheme.primary,
+                        color: capturedHotkey.isEmpty
+                            ? Theme.of(context).colorScheme.onSurfaceVariant
+                            : Theme.of(context).colorScheme.primary,
                       ),
                     ),
                   ),
@@ -2663,14 +3457,25 @@ class _MainNavigationState extends State<MainNavigation> {
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: Text(s.cancel, style: const TextStyle(fontWeight: FontWeight.w500)),
+                child: Text(
+                  s.cancel,
+                  style: const TextStyle(fontWeight: FontWeight.w500),
+                ),
               ),
               FilledButton(
-                onPressed: capturedHotkey.isEmpty ? null : () {
-                  _emitConfigChange({...widget.config, hotkeyKey: capturedHotkey});
-                  Navigator.pop(ctx);
-                },
-                child: Text(s.ok, style: const TextStyle(fontWeight: FontWeight.w600)),
+                onPressed: capturedHotkey.isEmpty
+                    ? null
+                    : () {
+                        _emitConfigChange({
+                          ...widget.config,
+                          hotkeyKey: capturedHotkey,
+                        });
+                        Navigator.pop(ctx);
+                      },
+                child: Text(
+                  s.ok,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ),
@@ -2680,12 +3485,17 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   void _showRoutingRulesDialog() {
-    final controller = TextEditingController(text: widget.config['routingRules'] ?? '');
+    final controller = TextEditingController(
+      text: widget.config['routingRules'] ?? '',
+    );
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        title: Text(s.routingRules, style: const TextStyle(fontWeight: FontWeight.w600)),
+        title: Text(
+          s.routingRules,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
         content: SizedBox(
           width: 600,
           height: 400,
@@ -2694,8 +3504,11 @@ class _MainNavigationState extends State<MainNavigation> {
             maxLines: null,
             expands: true,
             decoration: InputDecoration(
-              hintText: '# Example:\n# DOMAIN-SUFFIX,google.com,DIRECT\n# DOMAIN-KEYWORD,github,Proxy\n# IP-CIDR,192.168.0.0/16,DIRECT',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+              hintText:
+                  '# Example:\n# DOMAIN-SUFFIX,google.com,DIRECT\n# DOMAIN-KEYWORD,github,Proxy\n# IP-CIDR,192.168.0.0/16,DIRECT',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
               filled: true,
             ),
             style: TextStyle(fontFamily: 'monospace', fontSize: 13),
@@ -2704,22 +3517,30 @@ class _MainNavigationState extends State<MainNavigation> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(s.cancel, style: const TextStyle(fontWeight: FontWeight.w500)),
+            child: Text(
+              s.cancel,
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
           ),
           FilledButton(
             onPressed: () {
               final nextRules = controller.text;
-              _coreService.applySettings(CoreSettings(
-                tunEnabled: widget.config['tunEnabled'] ?? false,
-                customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
-                dnsPrimary: _dnsPrimaryController.text.trim(),
-                dnsSecondary: _dnsSecondaryController.text.trim(),
-                routingRules: nextRules,
-              ));
+              _coreService.applySettings(
+                CoreSettings(
+                  tunEnabled: widget.config['tunEnabled'] ?? false,
+                  customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
+                  dnsPrimary: _dnsPrimaryController.text.trim(),
+                  dnsSecondary: _dnsSecondaryController.text.trim(),
+                  routingRules: nextRules,
+                ),
+              );
               _emitConfigChange({...widget.config, 'routingRules': nextRules});
               Navigator.pop(ctx);
             },
-            child: Text(s.saveRules, style: const TextStyle(fontWeight: FontWeight.w600)),
+            child: Text(
+              s.saveRules,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
           ),
         ],
       ),
