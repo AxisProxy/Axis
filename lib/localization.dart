@@ -4,7 +4,7 @@ class AxisStrings {
       config, updateSub, langSwitch, showWindow, exit, check, disconnected, switching, autoUpdate, subUrl, vpnActive, vpnInactive;
   final String pingAll, sortByPing, addServer, pingMode, pingProxy, pingTcp, pingIcmp, subscriptionName;
   final String tunMode, customDns, primaryDns, secondaryDns, autoStart, themeMode, themeSystem, themeLight, themeDark, useWallpaperAccent, author;
-  final String addSubscription, renameSubscription, proxiesLabel;
+  final String addSubscription, renameSubscription, proxiesLabel, profilesLabel;
   final String welcomeTitle, welcomeSubtitle, selectLanguage, english, russian, continueBtn;
   final String favorites, showFavoritesOnly;
   final String hotkeys, toggleConnection, toggleWindow, setHotkey, pressKeys;
@@ -31,7 +31,7 @@ class AxisStrings {
     required this.tunMode, required this.customDns, required this.primaryDns, required this.secondaryDns,
     required this.autoStart, required this.themeMode, required this.themeSystem, required this.themeLight,
     required this.themeDark, required this.useWallpaperAccent, required this.author, required this.addSubscription,
-    required this.renameSubscription, required this.proxiesLabel,
+    required this.renameSubscription, required this.proxiesLabel, required this.profilesLabel,
     required this.welcomeTitle, required this.welcomeSubtitle, required this.selectLanguage,
     required this.english, required this.russian, required this.continueBtn,
     required this.favorites, required this.showFavoritesOnly,
@@ -63,7 +63,7 @@ class AxisStrings {
     tunMode: 'TUN mode', customDns: 'Custom DNS', primaryDns: 'Primary DNS', secondaryDns: 'Secondary DNS',
     autoStart: 'Auto start with Windows', themeMode: 'Theme mode', themeSystem: 'System', themeLight: 'Light',
     themeDark: 'Dark', useWallpaperAccent: 'Use wallpaper/system accent', author: 'Author: hrdcoreee',
-    addSubscription: 'Add subscription', renameSubscription: 'Rename', proxiesLabel: 'Proxies',
+    addSubscription: 'Add subscription', renameSubscription: 'Rename', proxiesLabel: 'Proxies', profilesLabel: 'Profiles',
     welcomeTitle: 'Welcome to Axis', welcomeSubtitle: 'Choose your preferred language', selectLanguage: 'Select Language',
     english: 'English', russian: 'Русский', continueBtn: 'Continue',
     favorites: 'Favorites', showFavoritesOnly: 'Show favorites only',
@@ -99,7 +99,7 @@ class AxisStrings {
     tunMode: 'TUN режим', customDns: 'Пользовательский DNS', primaryDns: 'Основной DNS', secondaryDns: 'Резервный DNS',
     autoStart: 'Автозапуск с Windows', themeMode: 'Режим темы', themeSystem: 'Системная', themeLight: 'Светлая',
     themeDark: 'Темная', useWallpaperAccent: 'Использовать системный акцент', author: 'Автор: hrdcoreee',
-    addSubscription: 'Добавить подписку', renameSubscription: 'Переименовать', proxiesLabel: 'Прокси',
+    addSubscription: 'Добавить подписку', renameSubscription: 'Переименовать', proxiesLabel: 'Прокси', profilesLabel: 'Профили',
     welcomeTitle: 'Добро пожаловать в Axis', welcomeSubtitle: 'Выберите предпочитаемый язык', selectLanguage: 'Выберите язык',
     english: 'English', russian: 'Русский', continueBtn: 'Продолжить',
     favorites: 'Избранные', showFavoritesOnly: 'Только избранные',

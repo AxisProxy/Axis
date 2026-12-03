@@ -9,6 +9,9 @@ coverage/
 doc/api/
 .openclaude/
 .sixth/
+.agents/
+.gemini/
+.widget_preview/
 # IDE / Editor
 .idea/
 .vscode/
