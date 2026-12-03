@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import '../theme/m3_tokens.dart';
@@ -788,6 +789,767 @@ class _AxisSharedAxisTabViewState extends State<AxisSharedAxisTabView>
             );
           }(),
       ],
+    );
+  }
+}
+
+/// Data model for a single segment in [AxisConnectedButtonRow].
+class AxisConnectedButtonItem {
+  final IconData? icon;
+  final Widget? leading;
+  final String label;
+  final bool selected;
+  final VoidCallback? onPressed;
+
+  const AxisConnectedButtonItem({
+    this.icon,
+    this.leading,
+    required this.label,
+    this.selected = false,
+    this.onPressed,
+  });
+}
+
+/// M3 Expressive Connected Button Group: outer ends have pill radius (`20dp`),
+/// inner joints have `6dp`, and active toggle segments morph to full pill (`20dp`).
+class AxisConnectedButtonRow extends StatelessWidget {
+  final List<AxisConnectedButtonItem> items;
+
+  const AxisConnectedButtonRow({super.key, required this.items});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(width: 3),
+            () {
+              final item = items[i];
+              final isFirst = i == 0;
+              final isLast = i == items.length - 1;
+              const outer = Radius.circular(20);
+              final inner = item.selected
+                  ? const Radius.circular(20)
+                  : const Radius.circular(6);
+              final radius = BorderRadius.horizontal(
+                left: (isFirst || item.selected) ? outer : inner,
+                right: (isLast || item.selected) ? outer : inner,
+              );
+              final bg = item.selected
+                  ? cs.primaryContainer
+                  : cs.surfaceContainerHigh;
+              final fg = item.selected
+                  ? cs.onPrimaryContainer
+                  : cs.onSurfaceVariant;
+
+              return AnimatedContainer(
+                duration: MdMotion.defaultSpatialDuration,
+                curve: MdMotion.expressiveDefaultSpatial,
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: radius,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: item.onPressed,
+                    borderRadius: radius,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (item.leading != null) ...[
+                            item.leading!,
+                            const SizedBox(width: 8),
+                          ] else if (item.icon != null) ...[
+                            Icon(item.icon, size: 17, color: fg),
+                            const SizedBox(width: 8),
+                          ],
+                          Text(
+                            item.label,
+                            style: textTheme.labelLarge?.copyWith(
+                              color: fg,
+                              fontWeight: item.selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }(),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// M3 Expressive collapsible group card with lazy child building and
+/// animated chevron rotation.
+class AxisProxyGroupCard extends StatefulWidget {
+  final String title;
+  final String subtitle;
+  final int count;
+  final bool forceExpanded;
+  final List<Widget> Function(BuildContext context) childrenBuilder;
+
+  const AxisProxyGroupCard({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.count,
+    this.forceExpanded = false,
+    required this.childrenBuilder,
+  });
+
+  @override
+  State<AxisProxyGroupCard> createState() => _AxisProxyGroupCardState();
+}
+
+class _AxisProxyGroupCardState extends State<AxisProxyGroupCard> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final isOpen = _expanded || widget.forceExpanded;
+
+    return Card(
+      elevation: 0,
+      color: cs.surfaceContainerLow,
+      margin: const EdgeInsets.only(bottom: MdSpacing.xs),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: MdShape.largeIncreasedRadius,
+        side: BorderSide(
+          color: cs.outlineVariant.withValues(alpha: 0.7),
+          width: 1,
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _expanded = !isOpen),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: MdSpacing.md,
+                vertical: MdSpacing.sm,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(widget.title, style: textTheme.emphasizedTitleMedium),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: MdSpacing.xs + 2,
+                      vertical: MdSpacing.xxs,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.secondaryContainer,
+                      borderRadius: MdShape.fullRadius,
+                    ),
+                    child: Text(
+                      '${widget.count}',
+                      style: textTheme.labelMedium?.copyWith(
+                        color: cs.onSecondaryContainer,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: MdSpacing.xs),
+                  AnimatedRotation(
+                    turns: isOpen ? 0.5 : 0.0,
+                    duration: MdMotion.short4,
+                    curve: MdMotion.emphasizedDecelerate,
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: MdMotion.defaultSpatialDuration,
+            curve: MdMotion.expressiveDefaultSpatial,
+            alignment: Alignment.topCenter,
+            child: isOpen
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      MdSpacing.xs,
+                      0,
+                      MdSpacing.xs,
+                      MdSpacing.xs,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: widget.childrenBuilder(context),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// M3 Expressive segmented server row: `20dp` outer caps, `4dp` inner corners,
+/// morphing to a `20dp` `primaryContainer` pill when selected, with color-coded ping pill.
+class AxisSegmentedServerTile extends StatelessWidget {
+  final int index;
+  final int totalCount;
+  final bool selected;
+  final Widget leading;
+  final String title;
+  final String? subtitle;
+  final int? pingMs;
+  final String timedOutLabel;
+  final bool isFavorite;
+  final VoidCallback onToggleFavorite;
+  final VoidCallback? onTap;
+  final GestureTapDownCallback? onSecondaryTapDown;
+
+  const AxisSegmentedServerTile({
+    super.key,
+    required this.index,
+    required this.totalCount,
+    required this.selected,
+    required this.leading,
+    required this.title,
+    this.subtitle,
+    this.pingMs,
+    this.timedOutLabel = 'Timeout',
+    required this.isFavorite,
+    required this.onToggleFavorite,
+    this.onTap,
+    this.onSecondaryTapDown,
+  });
+
+  BorderRadius _segmentedRadius() {
+    if (selected || totalCount <= 1) {
+      return BorderRadius.circular(20);
+    }
+    const outer = Radius.circular(20);
+    const inner = Radius.circular(4);
+    final isFirst = index == 0;
+    final isLast = index == totalCount - 1;
+    return BorderRadius.vertical(
+      top: isFirst ? outer : inner,
+      bottom: isLast ? outer : inner,
+    );
+  }
+
+  Color _pingColor(ColorScheme cs, int ms) {
+    if (ms <= 0) return cs.error;
+    if (ms < 120) return const Color(0xFF4CAF50);
+    if (ms < 260) return const Color(0xFFFFB300);
+    return cs.error;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final radius = _segmentedRadius();
+    final bg = selected ? cs.primaryContainer : cs.surfaceContainerHigh;
+    final titleColor = selected ? cs.onPrimaryContainer : cs.onSurface;
+    final subColor = selected
+        ? cs.onPrimaryContainer.withValues(alpha: 0.78)
+        : cs.onSurfaceVariant;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: index < totalCount - 1 ? 2 : 0),
+      child: GestureDetector(
+        onSecondaryTapDown: onSecondaryTapDown,
+        child: AnimatedContainer(
+          duration: MdMotion.defaultSpatialDuration,
+          curve: MdMotion.expressiveDefaultSpatial,
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: radius,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: radius,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: MdSpacing.sm,
+                  vertical: MdSpacing.xs + 2,
+                ),
+                child: Row(
+                  children: [
+                    leading,
+                    const SizedBox(width: MdSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: (selected
+                                    ? textTheme.emphasizedTitleSmall
+                                    : textTheme.titleSmall)
+                                ?.copyWith(color: titleColor),
+                          ),
+                          if (subtitle != null && subtitle!.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              subtitle!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodySmall?.copyWith(color: subColor),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (pingMs != null) ...[
+                      const SizedBox(width: MdSpacing.xs),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _pingColor(cs, pingMs!).withValues(alpha: 0.14),
+                          borderRadius: MdShape.fullRadius,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: _pingColor(cs, pingMs!),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              pingMs == 0 ? timedOutLabel : '$pingMs ms',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: _pingColor(cs, pingMs!),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 4),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(
+                        isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
+                        color: isFavorite
+                            ? cs.tertiary
+                            : (selected
+                                  ? cs.onPrimaryContainer
+                                  : cs.onSurfaceVariant),
+                        size: 20,
+                      ),
+                      onPressed: onToggleFavorite,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Destination descriptor shared by [AxisFloatingNavRail] and [AxisFloatingNavBar].
+class AxisNavDestination {
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final bool showStatusDot;
+
+  const AxisNavDestination({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    this.showStatusDot = false,
+  });
+}
+
+class _NavIconWithStatus extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final bool selected;
+  final bool showStatusDot;
+  final bool isConnected;
+  final bool isConnecting;
+
+  const _NavIconWithStatus({
+    required this.icon,
+    required this.color,
+    required this.selected,
+    required this.showStatusDot,
+    required this.isConnected,
+    required this.isConnecting,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final dotColor = isConnecting
+        ? const Color(0xFFFFB300)
+        : (isConnected ? const Color(0xFF4CAF50) : cs.outline);
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        AnimatedScale(
+          scale: selected ? 1.08 : 1.0,
+          duration: MdMotion.fastSpatialDuration,
+          curve: MdMotion.expressiveDefaultSpatial,
+          child: Icon(icon, size: 22, color: color),
+        ),
+        if (showStatusDot && (isConnected || isConnecting))
+          Positioned(
+            top: -2,
+            right: -4,
+            child: AnimatedContainer(
+              duration: MdMotion.defaultEffectsDuration,
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: dotColor,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: cs.surfaceContainerLow,
+                  width: 1.5,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Floating M3 Expressive Navigation Rail with `24dp` outer island corners,
+/// brand badge header, live status dot, and spring-sliding active pill.
+class AxisFloatingNavRail extends StatelessWidget {
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+  final List<AxisNavDestination> destinations;
+  final bool isConnected;
+  final bool isConnecting;
+
+  const AxisFloatingNavRail({
+    super.key,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+    required this.destinations,
+    this.isConnected = false,
+    this.isConnecting = false,
+  });
+
+  static const double _railWidth = 84.0;
+  static const double _itemHeight = 58.0;
+  static const double _itemGap = 6.0;
+  static const double _innerPad = 10.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final pillTop = selectedIndex * (_itemHeight + _itemGap);
+    final totalListHeight =
+        destinations.length * _itemHeight +
+        (destinations.length - 1) * _itemGap;
+
+    return Container(
+      width: _railWidth,
+      margin: const EdgeInsets.fromLTRB(12, 12, 4, 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: cs.outlineVariant.withValues(alpha: 0.45),
+          width: 1,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(23),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Container(
+            color: cs.surfaceContainerLow.withValues(alpha: 0.78),
+            padding: const EdgeInsets.symmetric(
+              horizontal: _innerPad,
+              vertical: 14,
+            ),
+            child: Column(
+        children: [
+          AnimatedContainer(
+            duration: MdMotion.defaultEffectsDuration,
+            curve: MdMotion.expressiveDefaultEffects,
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: isConnected
+                  ? cs.primaryContainer
+                  : cs.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.shield_rounded,
+              size: 24,
+              color: isConnected ? cs.primary : cs.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            height: totalListHeight,
+            child: Stack(
+              children: [
+                AnimatedPositioned(
+                  duration: MdMotion.fastSpatialDuration,
+                  curve: MdMotion.expressiveDefaultSpatial,
+                  top: pillTop,
+                  left: 0,
+                  right: 0,
+                  height: _itemHeight,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: cs.secondaryContainer,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
+                Column(
+                  children: [
+                    for (var i = 0; i < destinations.length; i++) ...[
+                      if (i > 0) const SizedBox(height: _itemGap),
+                      () {
+                        final dest = destinations[i];
+                        final selected = i == selectedIndex;
+                        final fg = selected
+                            ? cs.onSecondaryContainer
+                            : cs.onSurfaceVariant;
+                        return SizedBox(
+                          height: _itemHeight,
+                          width: double.infinity,
+                          child: Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(16),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: () => onDestinationSelected(i),
+                              borderRadius: BorderRadius.circular(16),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  _NavIconWithStatus(
+                                    icon: selected
+                                        ? dest.selectedIcon
+                                        : dest.icon,
+                                    color: fg,
+                                    selected: selected,
+                                    showStatusDot: dest.showStatusDot,
+                                    isConnected: isConnected,
+                                    isConnecting: isConnecting,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    dest.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: fg,
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }(),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const Spacer(),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  }
+}
+
+/// Floating M3 Expressive bottom navigation capsule for compact windows,
+/// sharing the same spring-sliding indicator and live status dot.
+class AxisFloatingNavBar extends StatelessWidget {
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+  final List<AxisNavDestination> destinations;
+  final bool isConnected;
+  final bool isConnecting;
+
+  const AxisFloatingNavBar({
+    super.key,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+    required this.destinations,
+    this.isConnected = false,
+    this.isConnecting = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return SafeArea(
+      top: false,
+      child: Container(
+        height: 64,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(
+            color: cs.outlineVariant.withValues(alpha: 0.45),
+            width: 1,
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(27),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: Container(
+              color: cs.surfaceContainerLow.withValues(alpha: 0.80),
+              padding: const EdgeInsets.all(6),
+              child: LayoutBuilder(
+          builder: (context, constraints) {
+            final slotWidth = constraints.maxWidth / destinations.length;
+            return Stack(
+              children: [
+                AnimatedPositioned(
+                  duration: MdMotion.fastSpatialDuration,
+                  curve: MdMotion.expressiveDefaultSpatial,
+                  left: selectedIndex * slotWidth,
+                  top: 0,
+                  bottom: 0,
+                  width: slotWidth,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: cs.secondaryContainer,
+                      borderRadius: BorderRadius.circular(22),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    for (var i = 0; i < destinations.length; i++)
+                      Expanded(
+                        child: () {
+                          final dest = destinations[i];
+                          final selected = i == selectedIndex;
+                          final fg = selected
+                              ? cs.onSecondaryContainer
+                              : cs.onSurfaceVariant;
+                          return Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(22),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: () => onDestinationSelected(i),
+                              borderRadius: BorderRadius.circular(22),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  _NavIconWithStatus(
+                                    icon: selected
+                                        ? dest.selectedIcon
+                                        : dest.icon,
+                                    color: fg,
+                                    selected: selected,
+                                    showStatusDot: dest.showStatusDot,
+                                    isConnected: isConnected,
+                                    isConnecting: isConnecting,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    dest.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: fg,
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }(),
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    ),
+    ),
+    ),
     );
   }
 }

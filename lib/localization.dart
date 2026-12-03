@@ -7,7 +7,6 @@ class AxisStrings {
   final String addSubscription, renameSubscription, proxiesLabel, profilesLabel;
   final String welcomeTitle, welcomeSubtitle, selectLanguage, english, russian, continueBtn;
   final String favorites, showFavoritesOnly;
-  final String hotkeys, toggleConnection, toggleWindow, setHotkey, pressKeys;
   final String routingRules, routingRulesDesc, editRules, saveRules, clear;
   final String networkSettings, appSettings, interfaceSettings, openSection, back;
   final String networkSettingsDesc, appSettingsDesc, interfaceSettingsDesc;
@@ -35,7 +34,6 @@ class AxisStrings {
     required this.welcomeTitle, required this.welcomeSubtitle, required this.selectLanguage,
     required this.english, required this.russian, required this.continueBtn,
     required this.favorites, required this.showFavoritesOnly,
-    required this.hotkeys, required this.toggleConnection, required this.toggleWindow, required this.setHotkey, required this.pressKeys,
     required this.routingRules, required this.routingRulesDesc, required this.editRules, required this.saveRules, required this.clear,
     required this.networkSettings, required this.appSettings, required this.interfaceSettings, required this.openSection, required this.back,
     required this.networkSettingsDesc, required this.appSettingsDesc, required this.interfaceSettingsDesc,
@@ -67,11 +65,10 @@ class AxisStrings {
     welcomeTitle: 'Welcome to Axis', welcomeSubtitle: 'Choose your preferred language', selectLanguage: 'Select Language',
     english: 'English', russian: 'Русский', continueBtn: 'Continue',
     favorites: 'Favorites', showFavoritesOnly: 'Show favorites only',
-    hotkeys: 'Hotkeys', toggleConnection: 'Toggle connection', toggleWindow: 'Toggle window', setHotkey: 'Set hotkey', pressKeys: 'Press keys...',
     routingRules: 'Routing Rules', routingRulesDesc: 'Mihomo format rules (experimental)', editRules: 'Edit Rules', saveRules: 'Save', clear: 'Clear',
     networkSettings: 'Network', appSettings: 'Application', interfaceSettings: 'Interface', openSection: 'Open', back: 'Back',
     networkSettingsDesc: 'Proxy mode, DNS, ping and routing rules',
-    appSettingsDesc: 'Autostart, language and global hotkeys',
+    appSettingsDesc: 'Autostart and language',
     interfaceSettingsDesc: 'Theme mode, accent color and appearance',
     cancel: 'Cancel', ok: 'OK', add: 'Add', save: 'Save', name: 'Name', serverLink: 'Link (vless/vmess/ss/...)',
     serverAddFailed: 'Failed to add server', serverAdded: 'Server added', subscriptionAddFailed: 'Failed to add subscription',
@@ -103,11 +100,10 @@ class AxisStrings {
     welcomeTitle: 'Добро пожаловать в Axis', welcomeSubtitle: 'Выберите предпочитаемый язык', selectLanguage: 'Выберите язык',
     english: 'English', russian: 'Русский', continueBtn: 'Продолжить',
     favorites: 'Избранные', showFavoritesOnly: 'Только избранные',
-    hotkeys: 'Горячие клавиши', toggleConnection: 'Переключить соединение', toggleWindow: 'Показать окно', setHotkey: 'Назначить', pressKeys: 'Нажмите клавиши...',
     routingRules: 'Правила маршрутизации', routingRulesDesc: 'Правила в формате Mihomo (Экспериментально)', editRules: 'Редактировать', saveRules: 'Сохранить', clear: 'Очистить',
     networkSettings: 'Сеть', appSettings: 'Приложение', interfaceSettings: 'Интерфейс', openSection: 'Открыть', back: 'Назад',
     networkSettingsDesc: 'Режим прокси, DNS, пинг и правила маршрутизации',
-    appSettingsDesc: 'Автозапуск, язык и глобальные горячие клавиши',
+    appSettingsDesc: 'Автозапуск и язык',
     interfaceSettingsDesc: 'Тема, акцентный цвет и внешний вид',
     cancel: 'Отмена', ok: 'OK', add: 'Добавить', save: 'Сохранить', name: 'Имя', serverLink: 'Ссылка (vless/vmess/ss/...)',
     serverAddFailed: 'Не удалось добавить сервер', serverAdded: 'Сервер добавлен', subscriptionAddFailed: 'Не удалось добавить подписку',
