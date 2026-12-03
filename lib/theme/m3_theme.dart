@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'm3_tokens.dart';
 
-/// Builds the base Material Design 3 [ThemeData] for Axis.
+/// Builds the M3 Expressive [ThemeData] for Axis (`references/tokens.md`,
+/// `references/components/navigation.md`, `references/components/buttons.md`).
 ThemeData buildAxisM3Theme(Color seedColor, Brightness brightness) {
   final colorScheme = ColorScheme.fromSeed(
     seedColor: seedColor,
@@ -30,15 +31,17 @@ ThemeData buildAxisM3Theme(Color seedColor, Brightness brightness) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size(64, 48),
+        padding: const EdgeInsets.symmetric(horizontal: MdSpacing.sm),
         shape: const StadiumBorder(),
-        textStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+        textStyle: textTheme.emphasizedLabelLarge,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(64, 48),
+        padding: const EdgeInsets.symmetric(horizontal: MdSpacing.sm),
         shape: const StadiumBorder(),
-        side: BorderSide(color: colorScheme.outline),
+        side: BorderSide(color: colorScheme.outlineVariant),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -61,14 +64,31 @@ ThemeData buildAxisM3Theme(Color seedColor, Brightness brightness) {
       shape: RoundedRectangleBorder(borderRadius: MdShape.extraSmallRadius),
     ),
     navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: colorScheme.surfaceContainerLow,
+      backgroundColor: colorScheme.surfaceContainer,
       indicatorColor: colorScheme.secondaryContainer,
       indicatorShape: const StadiumBorder(),
+      selectedIconTheme: IconThemeData(color: colorScheme.onSecondaryContainer),
+      unselectedIconTheme: IconThemeData(color: colorScheme.onSurfaceVariant),
+      selectedLabelTextStyle: textTheme.labelMedium?.copyWith(
+        color: colorScheme.secondary,
+        fontWeight: FontWeight.w700,
+      ),
+      unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(
+        color: colorScheme.onSurfaceVariant,
+        fontWeight: FontWeight.w500,
+      ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: colorScheme.surfaceContainerLow,
+      backgroundColor: colorScheme.surfaceContainer,
       indicatorColor: colorScheme.secondaryContainer,
       indicatorShape: const StadiumBorder(),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return textTheme.labelMedium?.copyWith(
+          color: selected ? colorScheme.secondary : colorScheme.onSurfaceVariant,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        );
+      }),
     ),
     inputDecorationTheme: InputDecorationTheme(
       border: OutlineInputBorder(borderRadius: MdShape.smallRadius),
