@@ -55,9 +55,7 @@ class _AxisAppState extends State<AxisApp> {
 
   bool _isLoading = true;
   bool _showFirstRunWizard = false;
-  bool _isCompletingFirstRun = false;
-  String _firstRunLanguage = 'en';
-  String _firstRunThemeMode = 'system';
+  final CoreService _wizardCoreService = CoreService();
   List<String> _favorites = [];
   String _routingRules = '';
   String? _activeSubscriptionId;
@@ -76,6 +74,7 @@ class _AxisAppState extends State<AxisApp> {
   }
 
   Future<void> _loadFullConfig() async {
+    await _loadWindowsAccentColor();
     try {
       final file = await _getConfigFile();
       if (await file.exists()) {
@@ -189,166 +188,6 @@ class _AxisAppState extends State<AxisApp> {
   ThemeData _appTheme(Color seedColor, Brightness brightness) =>
       buildAxisM3Theme(seedColor, brightness);
 
-  Widget _buildFirstRunWizard() {
-    final cs = Theme.of(context).colorScheme;
-    final wizardS = AxisStrings.of(_firstRunLanguage);
-    final title = wizardS.welcomeTitle;
-    final subtitle = wizardS.welcomeSubtitle;
-    final languageTitle = wizardS.langSwitch;
-    final themeTitle = wizardS.themeMode;
-    final systemTheme = wizardS.themeSystem;
-    final lightTheme = wizardS.themeLight;
-    final darkTheme = wizardS.themeDark;
-    final continueText = wizardS.continueBtn;
-    return Scaffold(
-      backgroundColor: cs.surface,
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Card(
-              color: cs.surfaceContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    CircleAvatar(
-                      radius: 40,
-                      backgroundColor: cs.primaryContainer,
-                      child: Icon(
-                        Icons.shield_rounded,
-                        size: 48,
-                        color: cs.onPrimaryContainer,
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      subtitle,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 28),
-                    Text(
-                      languageTitle,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SegmentedButton<String>(
-                      segments: const [
-                        ButtonSegment(
-                          value: 'en',
-                          label: Text('English'),
-                          icon: Icon(Icons.language),
-                        ),
-                        ButtonSegment(
-                          value: 'ru',
-                          label: Text('Русский'),
-                          icon: Icon(Icons.translate),
-                        ),
-                        ButtonSegment(
-                          value: 'zh',
-                          label: Text('中文'),
-                          icon: Icon(Icons.translate),
-                        ),
-                      ],
-                      selected: {_firstRunLanguage},
-                      onSelectionChanged: _isCompletingFirstRun
-                          ? null
-                          : (selected) => setState(
-                              () => _firstRunLanguage = selected.first,
-                            ),
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      themeTitle,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SegmentedButton<String>(
-                      segments: [
-                        ButtonSegment(
-                          value: 'system',
-                          label: Text(systemTheme),
-                          icon: const Icon(Icons.brightness_auto_rounded),
-                        ),
-                        ButtonSegment(
-                          value: 'light',
-                          label: Text(lightTheme),
-                          icon: const Icon(Icons.light_mode_rounded),
-                        ),
-                        ButtonSegment(
-                          value: 'dark',
-                          label: Text(darkTheme),
-                          icon: const Icon(Icons.dark_mode_rounded),
-                        ),
-                      ],
-                      selected: {_firstRunThemeMode},
-                      onSelectionChanged: _isCompletingFirstRun
-                          ? null
-                          : (selected) => setState(
-                              () => _firstRunThemeMode = selected.first,
-                            ),
-                    ),
-                    const SizedBox(height: 24),
-                    FilledButton.icon(
-                      onPressed: _isCompletingFirstRun
-                          ? null
-                          : () => _selectLanguage(_firstRunLanguage),
-                      icon: _isCompletingFirstRun
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.arrow_forward_rounded),
-                      label: Text(continueText),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _selectLanguage(String language) async {
-    if (_isCompletingFirstRun) return;
-    setState(() => _isCompletingFirstRun = true);
-    try {
-      _language = language;
-      _themeMode = _firstRunThemeMode;
-      await _saveFullConfig();
-      if (!mounted) return;
-      setState(() {
-        _showFirstRunWizard = false;
-        _isCompletingFirstRun = false;
-      });
-    } catch (e) {
-      debugPrint('First run language select failed: $e');
-      if (!mounted) return;
-      setState(() {
-        _isCompletingFirstRun = false;
-      });
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -357,14 +196,6 @@ class _AxisAppState extends State<AxisApp> {
         theme: _appTheme(_seedColor, Brightness.light),
         darkTheme: _appTheme(_seedColor, Brightness.dark),
         home: const Scaffold(body: Center(child: CircularProgressIndicator())),
-      );
-    }
-
-    if (_showFirstRunWizard) {
-      return MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: _appTheme(Colors.blue, Brightness.light),
-        home: _buildFirstRunWizard(),
       );
     }
 
@@ -377,6 +208,39 @@ class _AxisAppState extends State<AxisApp> {
     final activeSeed = _useSystemAccent
         ? (_systemAccentColor ?? _seedColor)
         : _seedColor;
+
+    if (_showFirstRunWizard) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: _appTheme(activeSeed, brightness),
+        home: AxisFirstRunWizard(
+          initialLanguage: _language,
+          initialThemeMode: _themeMode,
+          initialSeedColor: _seedColor,
+          initialUseSystemAccent: _useSystemAccent,
+          hasSystemAccent: _systemAccentColor != null,
+          onLanguageChanged: (lang) => setState(() => _language = lang),
+          onThemeModeChanged: (mode) => setState(() => _themeMode = mode),
+          onAccentChanged: (color, useSystem) => setState(() {
+            _seedColor = color;
+            _useSystemAccent = useSystem;
+          }),
+          onImportSubscription: (url, name) =>
+              _wizardCoreService.addSubscription(url: url, customName: name),
+          onFinish: (imported) async {
+            if (imported != null && imported.success) {
+              _subscriptionName = imported.subscriptionName ?? _subscriptionName;
+              if (imported.subscriptionId != null) {
+                _activeSubscriptionId = imported.subscriptionId;
+              }
+            }
+            await _saveFullConfig();
+            if (!mounted) return;
+            setState(() => _showFirstRunWizard = false);
+          },
+        ),
+      );
+    }
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: _appTheme(activeSeed, brightness),
