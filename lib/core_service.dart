@@ -1,6 +1,7 @@
 ﻿import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
+import 'dart:ffi' as ffi;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:http/http.dart' as http;
@@ -96,8 +97,14 @@ class CoreSettings {
 
 class CoreService {
   static const String modeTun = 'TUN';
+  static const String modeSysProxy = 'Системный прокси';
   static const String modeProxy = 'Просто прокси';
   static const String _controllerBaseUrl = 'http://127.0.0.1:9090';
+  static const String _proxyBypassList =
+      'localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;'
+      '172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;'
+      '172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;'
+      '192.168.*;<local>';
 
   // Запрашиваем подписку сначала с Clash/Mihomo UA (для YAML с селекторами),
   // а если панель не отдаёт 200 или конфиг — делаем fallback на mihomo и v2rayN.
@@ -191,9 +198,19 @@ class CoreService {
       debugPrint("Не удалось сгенерировать конфиг из выбранного сервера");
       return false;
     }
-    await _startMihomoProcess();
-    if (currentMode == modeProxy) {
+    final ready = await _startMihomoProcess();
+    if (!ready) {
+      debugPrint("Mihomo не запустился или не открыл порт 2080");
+      await _killMihomoProcesses();
+      if (_systemProxyEnabled) {
+        await _setWindowsSystemProxy(enabled: false);
+      }
+      return false;
+    }
+    if (currentMode == modeSysProxy) {
       await _setWindowsSystemProxy(enabled: true);
+    } else if (_systemProxyEnabled) {
+      await _setWindowsSystemProxy(enabled: false);
     }
     return true;
   }
@@ -201,22 +218,28 @@ class CoreService {
   Future<void> stop() async {
     debugPrint("Остановка всех процессов ядра");
     await _killMihomoProcesses();
-    if (_systemProxyEnabled || currentMode == modeProxy) {
+    if (_systemProxyEnabled || currentMode == modeSysProxy) {
       await _setWindowsSystemProxy(enabled: false);
     }
   }
 
   Future<bool> isServiceAvailable() => WindowsServiceClient.isAvailable();
 
-  Future<bool> installAndStartService() => WindowsServiceClient.installAndStartService();
+  Future<bool> isServiceInstalled() => WindowsServiceClient.isServiceInstalled();
 
-  Future<void> _startMihomoProcess() async {
+  Future<bool> installAndStartService({
+    void Function(String step, double progress)? onProgress,
+  }) => WindowsServiceClient.installAndStartService(onProgress: onProgress);
+
+  Future<bool> uninstallService() => WindowsServiceClient.uninstallService();
+
+  Future<bool> _startMihomoProcess() async {
     final axisPath = await _axisPath;
     final configPath = p.join(axisPath, 'config.yaml');
     final mihomoPath = await _resolveMihomoBinaryPath(axisPath);
     if (mihomoPath == null) {
       debugPrint("mihomo.exe не найден, пропускаем запуск ядра");
-      return;
+      return false;
     }
 
     await _killMihomoProcesses();
@@ -233,7 +256,7 @@ class CoreService {
         if (ready) {
           await _applySavedSelectors();
         }
-        return;
+        return ready;
       }
     }
 
@@ -256,6 +279,7 @@ class CoreService {
     if (ready) {
       await _applySavedSelectors();
     }
+    return ready;
   }
 
   Future<void> _killMihomoProcesses() async {
@@ -1441,9 +1465,9 @@ $items''';
 
   Future<IpInfo> fetchPublicIP() async {
     try {
-      // В режимах "Просто прокси" и TUN запрашиваем IP только через локальный прокси.
+      // В режимах системного/локального прокси и TUN запрашиваем IP только через локальный прокси.
       // Прямой запрос вне туннеля вернул бы домашний IP, что неверно.
-      if (currentMode == modeProxy || currentMode == modeTun) {
+      if (currentMode == modeSysProxy || currentMode == modeProxy || currentMode == modeTun) {
         final viaProxy = await _fetchIpInfoViaLocalProxy();
         return viaProxy ?? const IpInfo('...', null);
       }
@@ -1565,12 +1589,12 @@ $items''';
     return _countryNameMap[lower];
   }
 
-  Future<bool> _waitForProxyReady({Duration timeout = const Duration(seconds: 5)}) async {
+  Future<bool> _waitForProxyReady({Duration timeout = const Duration(seconds: 6)}) async {
     final stopwatch = Stopwatch()..start();
     while (stopwatch.elapsed < timeout) {
       try {
         final socket = await Socket.connect('127.0.0.1', 2080, timeout: const Duration(milliseconds: 200));
-        socket.close();
+        socket.destroy();
         return true;
       } catch (_) {
         await Future.delayed(const Duration(milliseconds: 100));
@@ -1579,22 +1603,82 @@ $items''';
     return false;
   }
 
+  /// Сбрасывает зависший системный прокси, если приложение ранее завершилось аварийно
+  /// и оставило `127.0.0.1:2080` включённым при неработающем ядре.
+  Future<void> cleanupStaleSystemProxy() async {
+    if (!Platform.isWindows || isRunning) return;
+    try {
+      const key = r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings';
+      final enableRes = await Process.run('reg', ['query', key, '/v', 'ProxyEnable']);
+      final serverRes = await Process.run('reg', ['query', key, '/v', 'ProxyServer']);
+      final enableOut = enableRes.stdout.toString();
+      final serverOut = serverRes.stdout.toString();
+      final isEnabled = enableOut.contains('0x1');
+      final isAxisProxy = serverOut.contains('127.0.0.1:2080');
+      if (isEnabled && isAxisProxy) {
+        final portOpen = await _waitForProxyReady(timeout: const Duration(milliseconds: 250));
+        if (!portOpen) {
+          await _setWindowsSystemProxy(enabled: false);
+        }
+      }
+    } catch (e) {
+      debugPrint('Ошибка проверки устаревшего системного прокси: $e');
+    }
+  }
+
+  void _notifyWinInetProxyChanged() {
+    if (!Platform.isWindows) return;
+    try {
+      final wininet = ffi.DynamicLibrary.open('wininet.dll');
+      final internetSetOption = wininet.lookupFunction<
+          ffi.Int32 Function(
+            ffi.Pointer<ffi.Void>,
+            ffi.Uint32,
+            ffi.Pointer<ffi.Void>,
+            ffi.Uint32,
+          ),
+          int Function(
+            ffi.Pointer<ffi.Void>,
+            int,
+            ffi.Pointer<ffi.Void>,
+            int,
+          )>('InternetSetOptionW');
+      // 95 = INTERNET_OPTION_PROXY_SETTINGS_CHANGED (Win10/11),
+      // 39 = INTERNET_OPTION_SETTINGS_CHANGED, 37 = INTERNET_OPTION_REFRESH.
+      internetSetOption(ffi.nullptr, 95, ffi.nullptr, 0);
+      internetSetOption(ffi.nullptr, 39, ffi.nullptr, 0);
+      internetSetOption(ffi.nullptr, 37, ffi.nullptr, 0);
+    } catch (e) {
+      debugPrint('WinINet InternetSetOptionW error: $e');
+    }
+  }
+
   Future<void> _setWindowsSystemProxy({required bool enabled}) async {
     if (!Platform.isWindows) return;
     try {
-      final key = r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings';
-      await Process.run('reg', ['add', key, '/v', 'ProxyEnable', '/t', 'REG_DWORD', '/d', enabled ? '1' : '0', '/f']);
+      const key = r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings';
       if (enabled) {
-        await Process.run('reg', ['add', key, '/v', 'ProxyServer', '/t', 'REG_SZ', '/d', '127.0.0.1:2080', '/f']);
-        await Process.run('reg', ['add', key, '/v', 'ProxyOverride', '/t', 'REG_SZ', '/d', '<local>', '/f']);
+        await Future.wait([
+          Process.run('reg', ['add', key, '/v', 'ProxyServer', '/t', 'REG_SZ', '/d', '127.0.0.1:2080', '/f']),
+          Process.run('reg', ['add', key, '/v', 'ProxyOverride', '/t', 'REG_SZ', '/d', _proxyBypassList, '/f']),
+        ]);
+      }
+      final res = await Process.run('reg', [
+        'add',
+        key,
+        '/v',
+        'ProxyEnable',
+        '/t',
+        'REG_DWORD',
+        '/d',
+        enabled ? '1' : '0',
+        '/f',
+      ]);
+      if (res.exitCode != 0) {
+        debugPrint('Не удалось записать ProxyEnable=${enabled ? 1 : 0}: ${res.stderr}');
       }
       _systemProxyEnabled = enabled;
-      // Уведомляем WinINet об изменении настроек прокси, чтобы браузеры подхватили сразу.
-      await Process.run('powershell', [
-        '-NoProfile',
-        '-Command',
-        r'Add-Type -TypeDefinition "using System;using System.Runtime.InteropServices;public class WinInet{[DllImport(\"wininet.dll\",SetLastError=true)]public static extern bool InternetSetOption(IntPtr hInternet,int dwOption,IntPtr lpBuffer,int dwBufferLength);}";[WinInet]::InternetSetOption([IntPtr]::Zero,39,[IntPtr]::Zero,0);[WinInet]::InternetSetOption([IntPtr]::Zero,37,[IntPtr]::Zero,0);',
-      ]);
+      _notifyWinInetProxyChanged();
     } catch (e) {
       debugPrint('Не удалось изменить системный прокси: $e');
     }

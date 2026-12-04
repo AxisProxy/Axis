@@ -38,7 +38,7 @@ class AxisApp extends StatefulWidget {
 class _AxisAppState extends State<AxisApp> {
   Color _seedColor = Colors.blue;
   Color? _systemAccentColor;
-  bool _isRussian = true;
+  String _language = 'ru';
   String _proxyMode = "Системный прокси";
   String? _selectedServer;
   String _pingMode = 'tcp';
@@ -56,7 +56,7 @@ class _AxisAppState extends State<AxisApp> {
   bool _isLoading = true;
   bool _showFirstRunWizard = false;
   bool _isCompletingFirstRun = false;
-  bool _firstRunLanguageRussian = false;
+  String _firstRunLanguage = 'en';
   String _firstRunThemeMode = 'system';
   List<String> _favorites = [];
   String _routingRules = '';
@@ -86,7 +86,12 @@ class _AxisAppState extends State<AxisApp> {
         }
         final data = jsonDecode(content);
         setState(() {
-          _isRussian = data['isRussian'] ?? true;
+          final loadedLang = data['language'] as String?;
+          if (loadedLang == 'ru' || loadedLang == 'en' || loadedLang == 'zh') {
+            _language = loadedLang!;
+          } else {
+            _language = (data['isRussian'] ?? true) ? 'ru' : 'en';
+          }
           _seedColor = Color(data['seedColor'] ?? Colors.blue.toARGB32());
           _proxyMode = data['proxyMode'] ?? "Системный прокси";
           _selectedServer = data['selectedServer'];
@@ -155,7 +160,8 @@ class _AxisAppState extends State<AxisApp> {
     try {
       final file = await _getConfigFile();
       final data = {
-        'isRussian': _isRussian,
+        'language': _language,
+        'isRussian': _language == 'ru',
         'seedColor': _seedColor.toARGB32(),
         'proxyMode': _proxyMode,
         'selectedServer': _selectedServer,
@@ -185,18 +191,15 @@ class _AxisAppState extends State<AxisApp> {
 
   Widget _buildFirstRunWizard() {
     final cs = Theme.of(context).colorScheme;
-    final title = _firstRunLanguageRussian
-        ? 'Добро пожаловать в Axis'
-        : 'Welcome to Axis';
-    final subtitle = _firstRunLanguageRussian
-        ? 'Выберите язык и тему, чтобы продолжить.'
-        : 'Choose your language and theme to continue.';
-    final languageTitle = _firstRunLanguageRussian ? 'Язык' : 'Language';
-    final themeTitle = _firstRunLanguageRussian ? 'Тема' : 'Theme';
-    final systemTheme = _firstRunLanguageRussian ? 'Системная' : 'System';
-    final lightTheme = _firstRunLanguageRussian ? 'Светлая' : 'Light';
-    final darkTheme = _firstRunLanguageRussian ? 'Темная' : 'Dark';
-    final continueText = _firstRunLanguageRussian ? 'Продолжить' : 'Continue';
+    final wizardS = AxisStrings.of(_firstRunLanguage);
+    final title = wizardS.welcomeTitle;
+    final subtitle = wizardS.welcomeSubtitle;
+    final languageTitle = wizardS.langSwitch;
+    final themeTitle = wizardS.themeMode;
+    final systemTheme = wizardS.themeSystem;
+    final lightTheme = wizardS.themeLight;
+    final darkTheme = wizardS.themeDark;
+    final continueText = wizardS.continueBtn;
     return Scaffold(
       backgroundColor: cs.surface,
       body: SafeArea(
@@ -243,24 +246,29 @@ class _AxisAppState extends State<AxisApp> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    SegmentedButton<bool>(
+                    SegmentedButton<String>(
                       segments: const [
                         ButtonSegment(
-                          value: false,
+                          value: 'en',
                           label: Text('English'),
                           icon: Icon(Icons.language),
                         ),
                         ButtonSegment(
-                          value: true,
+                          value: 'ru',
                           label: Text('Русский'),
                           icon: Icon(Icons.translate),
                         ),
+                        ButtonSegment(
+                          value: 'zh',
+                          label: Text('中文'),
+                          icon: Icon(Icons.translate),
+                        ),
                       ],
-                      selected: {_firstRunLanguageRussian},
+                      selected: {_firstRunLanguage},
                       onSelectionChanged: _isCompletingFirstRun
                           ? null
                           : (selected) => setState(
-                              () => _firstRunLanguageRussian = selected.first,
+                              () => _firstRunLanguage = selected.first,
                             ),
                     ),
                     const SizedBox(height: 20),
@@ -300,7 +308,7 @@ class _AxisAppState extends State<AxisApp> {
                     FilledButton.icon(
                       onPressed: _isCompletingFirstRun
                           ? null
-                          : () => _selectLanguage(_firstRunLanguageRussian),
+                          : () => _selectLanguage(_firstRunLanguage),
                       icon: _isCompletingFirstRun
                           ? const SizedBox(
                               width: 18,
@@ -320,11 +328,11 @@ class _AxisAppState extends State<AxisApp> {
     );
   }
 
-  Future<void> _selectLanguage(bool isRussian) async {
+  Future<void> _selectLanguage(String language) async {
     if (_isCompletingFirstRun) return;
     setState(() => _isCompletingFirstRun = true);
     try {
-      _isRussian = isRussian;
+      _language = language;
       _themeMode = _firstRunThemeMode;
       await _saveFullConfig();
       if (!mounted) return;
@@ -374,7 +382,8 @@ class _AxisAppState extends State<AxisApp> {
       theme: _appTheme(activeSeed, brightness),
       home: MainNavigation(
         config: {
-          'isRussian': _isRussian,
+          'language': _language,
+          'isRussian': _language == 'ru',
           'seedColor': _seedColor,
           'proxyMode': _proxyMode,
           'selectedServer': _selectedServer,
@@ -395,7 +404,9 @@ class _AxisAppState extends State<AxisApp> {
         },
         onConfigChange: (newConfig) {
           setState(() {
-            _isRussian = newConfig['isRussian'] ?? _isRussian;
+            _language =
+                newConfig['language'] ??
+                (newConfig['isRussian'] == true ? 'ru' : _language);
             _seedColor = newConfig['seedColor'] ?? _seedColor;
             _proxyMode = newConfig['proxyMode'] ?? _proxyMode;
             _selectedServer = newConfig['selectedServer'];
@@ -597,8 +608,11 @@ class _MainNavigationState extends State<MainNavigation> {
   final TextEditingController _dnsPrimaryController = TextEditingController();
   final TextEditingController _dnsSecondaryController = TextEditingController();
 
-  AxisStrings get s =>
-      widget.config['isRussian'] ? AxisStrings.ru : AxisStrings.en;
+  String get _currentLang =>
+      (widget.config['language'] as String?) ??
+      (widget.config['isRussian'] == true ? 'ru' : 'en');
+
+  AxisStrings get s => AxisStrings.of(_currentLang);
 
   void _emitConfigChange(Map<String, dynamic> config) {
     widget.onConfigChange(config);
@@ -608,7 +622,10 @@ class _MainNavigationState extends State<MainNavigation> {
   @override
   void didUpdateWidget(covariant MainNavigation oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.config['isRussian'] != widget.config['isRussian']) {
+    final oldLang =
+        (oldWidget.config['language'] as String?) ??
+        (oldWidget.config['isRussian'] == true ? 'ru' : 'en');
+    if (oldLang != _currentLang) {
       _updateTrayMenu();
     }
   }
@@ -663,6 +680,11 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   Future<void> _initializeBackgroundServices() async {
+    try {
+      await _coreService.cleanupStaleSystemProxy();
+    } catch (e) {
+      debugPrint('Stale system proxy cleanup failed: $e');
+    }
     try {
       await _restoreSelectedServer();
     } catch (e) {
@@ -1159,11 +1181,188 @@ class _MainNavigationState extends State<MainNavigation> {
     }
   }
 
+  bool _isManagingService = false;
+
+  String _serviceStepText(String step) => switch (step) {
+    'checking_binary' => s.serviceCheckingBinary,
+    'requesting_uac' => s.serviceRequestingUac,
+    'starting_service' => s.serviceStarting,
+    'ready' => s.serviceReady,
+    _ => s.serviceInstalling,
+  };
+
+  Future<bool> _installServiceWithDialog() async {
+    if (!mounted) return false;
+    final progressNotifier = ValueNotifier<double>(0.08);
+    final stepNotifier = ValueNotifier<String>(
+      _serviceStepText('checking_binary'),
+    );
+
+    bool dialogOpen = true;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: MdShape.extraLargeRadius,
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer,
+                  borderRadius: MdShape.mediumRadius,
+                ),
+                child: Icon(
+                  Icons.admin_panel_settings_rounded,
+                  color: cs.primary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  s.serviceInstallTitle,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ValueListenableBuilder<String>(
+                  valueListenable: stepNotifier,
+                  builder: (_, stepText, _) => Text(
+                    stepText,
+                    style: TextStyle(color: cs.onSurfaceVariant),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ValueListenableBuilder<double>(
+                  valueListenable: progressNotifier,
+                  builder: (_, value, _) => AxisWavyLinearProgressIndicator(
+                    value: value,
+                    height: 14,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ).whenComplete(() => dialogOpen = false);
+
+    final installed = await _coreService.installAndStartService(
+      onProgress: (step, progress) {
+        stepNotifier.value = _serviceStepText(step);
+        progressNotifier.value = progress;
+      },
+    );
+
+    if (dialogOpen && mounted) {
+      Navigator.of(context, rootNavigator: true).pop();
+    }
+    progressNotifier.dispose();
+    stepNotifier.dispose();
+    if (mounted) {
+      setState(() {});
+      _settingsPageRefresh?.call();
+    }
+    return installed;
+  }
+
+  Future<void> _uninstallServiceWithFeedback() async {
+    if (_isManagingService) return;
+    setState(() => _isManagingService = true);
+    _settingsPageRefresh?.call();
+    try {
+      if (_isConnected && _coreService.currentMode == CoreService.modeTun) {
+        await _coreService.stop();
+        _uptimeTimer?.cancel();
+        _uptimeTimer = null;
+        _uptimeNotifier.value = '00:00';
+        if (mounted) {
+          setState(() {
+            _isConnected = false;
+            _connectedSince = null;
+            _ipInfo = IpInfo(s.disconnected, null);
+          });
+          await _updateTrayMenu();
+        }
+      }
+      final removed = await _coreService.uninstallService();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(removed ? s.serviceRemoved : s.serviceRemoveFailed),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isManagingService = false);
+        _settingsPageRefresh?.call();
+      }
+    }
+  }
+
   Future<bool> _ensureTunReady() async {
     if (await _coreService.isServiceAvailable()) return true;
     if (await _coreService.isRunningAsAdmin()) return true;
+    if (!mounted) return false;
 
-    final installed = await _coreService.installAndStartService();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: MdShape.extraLargeRadius,
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer,
+                  borderRadius: MdShape.mediumRadius,
+                ),
+                child: Icon(
+                  Icons.admin_panel_settings_rounded,
+                  color: cs.primary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  s.serviceTunTitle,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          content: Text(s.serviceTunDesc),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(s.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(s.serviceInstallBtn),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true) return false;
+
+    final installed = await _installServiceWithDialog();
     if (installed) return true;
 
     if (!mounted) return false;
@@ -1267,7 +1466,7 @@ class _MainNavigationState extends State<MainNavigation> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final s = widget.config['isRussian'] ? AxisStrings.ru : AxisStrings.en;
+    final s = this.s;
 
     return PopScope(
       canPop: false,
@@ -1414,14 +1613,13 @@ class _MainNavigationState extends State<MainNavigation> {
 
   String _greetingText() {
     final hour = DateTime.now().hour;
-    final ru = widget.config['isRussian'] == true;
     final base = (hour >= 5 && hour <= 11)
-        ? (ru ? 'Доброе утро' : 'Good morning')
+        ? s.greetingMorning
         : (hour >= 12 && hour <= 16)
-            ? (ru ? 'Добрый день' : 'Good afternoon')
+            ? s.greetingAfternoon
             : (hour >= 17 && hour <= 22)
-                ? (ru ? 'Добрый вечер' : 'Good evening')
-                : (ru ? 'Доброй ночи' : 'Good night');
+                ? s.greetingEvening
+                : s.greetingNight;
     final user =
         (Platform.environment['USERNAME'] ?? Platform.environment['USER'] ?? '')
             .trim();
@@ -1869,11 +2067,7 @@ class _MainNavigationState extends State<MainNavigation> {
                     isConnected: _isConnected,
                     isBusy: _isConnecting,
                     label: _isConnecting
-                        ? (_isConnected
-                              ? (widget.config['isRussian'] == true
-                                    ? 'Отключение...'
-                                    : 'Disconnecting...')
-                              : s.check)
+                        ? (_isConnected ? s.disconnecting : s.check)
                         : (_isConnected ? s.disconnect : s.connect),
                     sublabel: _isConnecting
                         ? s.switching
@@ -2083,10 +2277,7 @@ class _MainNavigationState extends State<MainNavigation> {
                               decoration: InputDecoration(
                                 border: InputBorder.none,
                                 isDense: true,
-                                hintText:
-                                    widget.config['isRussian'] == true
-                                        ? 'Поиск сервера...'
-                                        : 'Search server...',
+                                hintText: s.searchServer,
                                 hintStyle: TextStyle(
                                   color: cs.onSurfaceVariant,
                                 ),
@@ -2887,6 +3078,72 @@ class _MainNavigationState extends State<MainNavigation> {
         ),
       ),
     ),
+    const SizedBox(height: 16),
+    Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: FutureBuilder<bool>(
+        future: _coreService.isServiceInstalled(),
+        builder: (fbContext, snap) {
+          final installed = snap.data == true;
+          return ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 6,
+            ),
+            leading: Icon(
+              Icons.admin_panel_settings_outlined,
+              color: installed ? cs.primary : cs.onSurfaceVariant,
+            ),
+            title: Text(
+              s.serviceSectionTitle,
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
+            subtitle: Text(
+              snap.connectionState == ConnectionState.waiting && !snap.hasData
+                  ? s.serviceChecking
+                  : (installed ? s.serviceInstalled : s.serviceNotInstalled),
+            ),
+            trailing: installed
+                ? OutlinedButton.icon(
+                    onPressed: _isManagingService
+                        ? null
+                        : _uninstallServiceWithFeedback,
+                    icon: _isManagingService
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(
+                            Icons.delete_outline_rounded,
+                            size: 18,
+                            color: cs.error,
+                          ),
+                    label: Text(
+                      s.serviceRemoveBtn,
+                      style: TextStyle(color: cs.error),
+                    ),
+                  )
+                : FilledButton.tonalIcon(
+                    onPressed: _isManagingService
+                        ? null
+                        : () async {
+                            final ok = await _installServiceWithDialog();
+                            if (!mounted) return;
+                            if (!ok) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(s.adminRightsFailed)),
+                              );
+                            }
+                          },
+                    icon: const Icon(Icons.download_rounded, size: 18),
+                    label: Text(s.serviceInstallBtn),
+                  ),
+          );
+        },
+      ),
+    ),
     const SizedBox(height: 28),
     _sectionHeader(s.customDns, cs),
     Card(
@@ -3051,20 +3308,53 @@ class _MainNavigationState extends State<MainNavigation> {
     Card(
       elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        child: SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.language_rounded),
-          title: Text(
-            widget.config['isRussian'] ? s.russian : s.english,
-            style: const TextStyle(fontWeight: FontWeight.w500),
-          ),
-          value: widget.config['isRussian'],
-          onChanged: (v) {
-            _emitConfigChange({...widget.config, 'isRussian': v});
-            _updateTrayMenu();
-          },
+      child: RadioGroup<String>(
+        groupValue: _currentLang,
+        onChanged: (v) {
+          if (v == null) return;
+          _emitConfigChange({
+            ...widget.config,
+            'language': v,
+            'isRussian': v == 'ru',
+          });
+          _updateTrayMenu();
+        },
+        child: Column(
+          children: [
+            RadioListTile<String>(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 4,
+              ),
+              title: Text(
+                s.english,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: 'en',
+            ),
+            RadioListTile<String>(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 4,
+              ),
+              title: Text(
+                s.russian,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: 'ru',
+            ),
+            RadioListTile<String>(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 4,
+              ),
+              title: Text(
+                s.chinese,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: 'zh',
+            ),
+          ],
         ),
       ),
     ),

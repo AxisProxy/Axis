@@ -1553,3 +1553,142 @@ class AxisFloatingNavBar extends StatelessWidget {
     );
   }
 }
+
+/// M3 Expressive wavy linear progress indicator with flowing sine wave on the
+/// active segment and rounded inactive track.
+class AxisWavyLinearProgressIndicator extends StatefulWidget {
+  final double value;
+  final double height;
+
+  const AxisWavyLinearProgressIndicator({
+    super.key,
+    required this.value,
+    this.height = 12,
+  });
+
+  @override
+  State<AxisWavyLinearProgressIndicator> createState() =>
+      _AxisWavyLinearProgressIndicatorState();
+}
+
+class _AxisWavyLinearProgressIndicatorState
+    extends State<AxisWavyLinearProgressIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _waveCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _waveCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _waveCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: widget.value.clamp(0.0, 1.0)),
+      duration: MdMotion.defaultSpatialDuration,
+      curve: MdMotion.emphasizedDecelerate,
+      builder: (context, animatedValue, _) {
+        return AnimatedBuilder(
+          animation: _waveCtrl,
+          builder: (context, _) {
+            return SizedBox(
+              height: widget.height,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: _WavyProgressPainter(
+                  value: animatedValue,
+                  phase: _waveCtrl.value * 2 * math.pi,
+                  activeColor: cs.primary,
+                  trackColor: cs.secondaryContainer,
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _WavyProgressPainter extends CustomPainter {
+  final double value;
+  final double phase;
+  final Color activeColor;
+  final Color trackColor;
+
+  _WavyProgressPainter({
+    required this.value,
+    required this.phase,
+    required this.activeColor,
+    required this.trackColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centerY = size.height / 2;
+    const strokeWidth = 4.0;
+    const gap = 6.0;
+    final activeEndX = (size.width * value).clamp(0.0, size.width);
+
+    final trackStartX = activeEndX > 0 ? activeEndX + gap : 0.0;
+    if (trackStartX < size.width - strokeWidth) {
+      final trackPaint = Paint()
+        ..color = trackColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        Offset(trackStartX, centerY),
+        Offset(size.width - strokeWidth / 2, centerY),
+        trackPaint,
+      );
+    }
+
+    if (activeEndX <= 1.0) return;
+
+    const wavelength = 24.0;
+    final amplitude = (size.height - strokeWidth) * 0.36;
+    final activePaint = Paint()
+      ..color = activeColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final path = Path();
+    const step = 2.0;
+    for (var x = 0.0; x <= activeEndX; x += step) {
+      final y =
+          centerY + math.sin((x / wavelength) * 2 * math.pi - phase) * amplitude;
+      if (x == 0.0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    final endY =
+        centerY +
+        math.sin((activeEndX / wavelength) * 2 * math.pi - phase) * amplitude;
+    path.lineTo(activeEndX, endY);
+    canvas.drawPath(path, activePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _WavyProgressPainter oldDelegate) {
+    return oldDelegate.value != value ||
+        oldDelegate.phase != phase ||
+        oldDelegate.activeColor != activeColor ||
+        oldDelegate.trackColor != trackColor;
+  }
+}

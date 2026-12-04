@@ -5,7 +5,11 @@ class AxisStrings {
   final String pingAll, sortByPing, addServer, pingMode, pingProxy, pingTcp, pingIcmp, subscriptionName;
   final String tunMode, customDns, primaryDns, secondaryDns, autoStart, themeMode, themeSystem, themeLight, themeDark, useWallpaperAccent, author;
   final String addSubscription, renameSubscription, proxiesLabel, profilesLabel;
-  final String welcomeTitle, welcomeSubtitle, selectLanguage, english, russian, continueBtn;
+  final String welcomeTitle, welcomeSubtitle, selectLanguage, english, russian, chinese, continueBtn;
+  final String greetingMorning, greetingAfternoon, greetingEvening, greetingNight;
+  final String disconnecting, searchServer;
+  final String serviceCheckingBinary, serviceRequestingUac, serviceStarting, serviceReady, serviceInstalling, serviceInstallTitle;
+  final String serviceTunTitle, serviceTunDesc, serviceSectionTitle, serviceInstalled, serviceNotInstalled, serviceChecking, serviceInstallBtn, serviceRemoveBtn, serviceRemoved, serviceRemoveFailed;
   final String favorites, showFavoritesOnly;
   final String routingRules, routingRulesDesc, editRules, saveRules, clear;
   final String networkSettings, appSettings, interfaceSettings, openSection, back;
@@ -32,7 +36,11 @@ class AxisStrings {
     required this.themeDark, required this.useWallpaperAccent, required this.author, required this.addSubscription,
     required this.renameSubscription, required this.proxiesLabel, required this.profilesLabel,
     required this.welcomeTitle, required this.welcomeSubtitle, required this.selectLanguage,
-    required this.english, required this.russian, required this.continueBtn,
+    required this.english, required this.russian, required this.chinese, required this.continueBtn,
+    required this.greetingMorning, required this.greetingAfternoon, required this.greetingEvening, required this.greetingNight,
+    required this.disconnecting, required this.searchServer,
+    required this.serviceCheckingBinary, required this.serviceRequestingUac, required this.serviceStarting, required this.serviceReady, required this.serviceInstalling, required this.serviceInstallTitle,
+    required this.serviceTunTitle, required this.serviceTunDesc, required this.serviceSectionTitle, required this.serviceInstalled, required this.serviceNotInstalled, required this.serviceChecking, required this.serviceInstallBtn, required this.serviceRemoveBtn, required this.serviceRemoved, required this.serviceRemoveFailed,
     required this.favorites, required this.showFavoritesOnly,
     required this.routingRules, required this.routingRulesDesc, required this.editRules, required this.saveRules, required this.clear,
     required this.networkSettings, required this.appSettings, required this.interfaceSettings, required this.openSection, required this.back,
@@ -63,7 +71,13 @@ class AxisStrings {
     themeDark: 'Dark', useWallpaperAccent: 'Use wallpaper/system accent', author: 'Author: hrdcoreee',
     addSubscription: 'Add subscription', renameSubscription: 'Rename', proxiesLabel: 'Proxies', profilesLabel: 'Profiles',
     welcomeTitle: 'Welcome to Axis', welcomeSubtitle: 'Choose your preferred language', selectLanguage: 'Select Language',
-    english: 'English', russian: 'Русский', continueBtn: 'Continue',
+    english: 'English', russian: 'Русский', chinese: '中文', continueBtn: 'Continue',
+    greetingMorning: 'Good morning', greetingAfternoon: 'Good afternoon', greetingEvening: 'Good evening', greetingNight: 'Good night',
+    disconnecting: 'Disconnecting...', searchServer: 'Search server...',
+    serviceCheckingBinary: 'Checking service binary...', serviceRequestingUac: 'Waiting for UAC & installing service...', serviceStarting: 'Starting AxisService...', serviceReady: 'Service ready!', serviceInstalling: 'Installing service...', serviceInstallTitle: 'Installing Service',
+    serviceTunTitle: 'Service Required for TUN',
+    serviceTunDesc: 'TUN mode requires installing the "AxisService" Windows background service. This asks for administrator rights (UAC) once so TUN can run without repeated prompts.\n\nYou can remove the service anytime in Settings → Network.',
+    serviceSectionTitle: 'AxisService (TUN)', serviceInstalled: 'Installed', serviceNotInstalled: 'Not installed', serviceChecking: 'Checking...', serviceInstallBtn: 'Install', serviceRemoveBtn: 'Remove', serviceRemoved: 'AxisService removed', serviceRemoveFailed: 'Failed to remove service',
     favorites: 'Favorites', showFavoritesOnly: 'Show favorites only',
     routingRules: 'Routing Rules', routingRulesDesc: 'Mihomo format rules (experimental)', editRules: 'Edit Rules', saveRules: 'Save', clear: 'Clear',
     networkSettings: 'Network', appSettings: 'Application', interfaceSettings: 'Interface', openSection: 'Open', back: 'Back',
@@ -98,7 +112,13 @@ class AxisStrings {
     themeDark: 'Темная', useWallpaperAccent: 'Использовать системный акцент', author: 'Автор: hrdcoreee',
     addSubscription: 'Добавить подписку', renameSubscription: 'Переименовать', proxiesLabel: 'Прокси', profilesLabel: 'Профили',
     welcomeTitle: 'Добро пожаловать в Axis', welcomeSubtitle: 'Выберите предпочитаемый язык', selectLanguage: 'Выберите язык',
-    english: 'English', russian: 'Русский', continueBtn: 'Продолжить',
+    english: 'English', russian: 'Русский', chinese: '中文', continueBtn: 'Продолжить',
+    greetingMorning: 'Доброе утро', greetingAfternoon: 'Добрый день', greetingEvening: 'Добрый вечер', greetingNight: 'Доброй ночи',
+    disconnecting: 'Отключение...', searchServer: 'Поиск сервера...',
+    serviceCheckingBinary: 'Проверка файлов службы...', serviceRequestingUac: 'Ожидание подтверждения UAC и установка...', serviceStarting: 'Запуск службы AxisService...', serviceReady: 'Служба готова!', serviceInstalling: 'Установка службы...', serviceInstallTitle: 'Установка службы',
+    serviceTunTitle: 'Установка службы для TUN',
+    serviceTunDesc: 'Для работы TUN-режима будет установлена фоновая служба Windows «AxisService». Это потребует однократного подтверждения прав администратора (UAC), чтобы в дальнейшем TUN включался без запросов.\n\nУдалить службу можно в любое время в Настройках → Сеть.',
+    serviceSectionTitle: 'Служба AxisService (TUN)', serviceInstalled: 'Установлена', serviceNotInstalled: 'Не установлена', serviceChecking: 'Проверка...', serviceInstallBtn: 'Установить', serviceRemoveBtn: 'Удалить', serviceRemoved: 'Служба AxisService удалена', serviceRemoveFailed: 'Не удалось удалить службу',
     favorites: 'Избранные', showFavoritesOnly: 'Только избранные',
     routingRules: 'Правила маршрутизации', routingRulesDesc: 'Правила в формате Mihomo (Экспериментально)', editRules: 'Редактировать', saveRules: 'Сохранить', clear: 'Очистить',
     networkSettings: 'Сеть', appSettings: 'Приложение', interfaceSettings: 'Интерфейс', openSection: 'Открыть', back: 'Назад',
@@ -116,4 +136,50 @@ class AxisStrings {
     deleteSubscription: 'Удалить подписку', subscriptionDeleted: 'Подписка удалена', subscriptionDeleteFailed: 'Не удалось удалить подписку',
     noServersHint: 'Добавьте подписку или сервер',
   );
+
+  static AxisStrings zh = AxisStrings(
+    shieldLabel: 'Axis', serversLabel: '服务器', settingsLabel: '设置',
+    connect: '连接', disconnect: '断开连接', selectServer: '选择服务器',
+    proxyMode: '代理模式', sysProxy: '系统代理', simpleProxy: '本地代理',
+    about: '关于', appearance: '外观', config: '配置',
+    updateSub: '更新订阅', langSwitch: '语言', showWindow: '显示窗口',
+    exit: '退出', check: '检查中...', disconnected: '已断开', switching: '切换中...', autoUpdate: '自动更新 (12小时)', subUrl: '订阅链接',
+    vpnActive: '代理已连接', vpnInactive: '代理未连接',
+    pingAll: '全部测速', sortByPing: '按延迟排序', addServer: '添加服务器', pingMode: '测速方式',
+    pingProxy: '通过代理', pingTcp: 'TCP', pingIcmp: 'ICMP', subscriptionName: '名称（可选）',
+    tunMode: 'TUN 模式', customDns: '自定义 DNS', primaryDns: '主 DNS', secondaryDns: '备用 DNS',
+    autoStart: '开机自启动', themeMode: '主题模式', themeSystem: '跟随系统', themeLight: '浅色',
+    themeDark: '深色', useWallpaperAccent: '使用系统主题色', author: '作者: hrdcoreee',
+    addSubscription: '添加订阅', renameSubscription: '重命名', proxiesLabel: '代理', profilesLabel: '配置',
+    welcomeTitle: '欢迎使用 Axis', welcomeSubtitle: '选择您的首选语言', selectLanguage: '选择语言',
+    english: 'English', russian: 'Русский', chinese: '中文', continueBtn: '继续',
+    greetingMorning: '早上好', greetingAfternoon: '下午好', greetingEvening: '晚上好', greetingNight: '夜深了',
+    disconnecting: '正在断开...', searchServer: '搜索服务器...',
+    serviceCheckingBinary: '正在检查服务文件...', serviceRequestingUac: '等待 UAC 授权并安装服务...', serviceStarting: '正在启动 AxisService...', serviceReady: '服务已就绪！', serviceInstalling: '正在安装服务...', serviceInstallTitle: '安装服务',
+    serviceTunTitle: 'TUN 模式需要安装服务',
+    serviceTunDesc: 'TUN 模式需要安装 Windows 后台服务“AxisService”。这将请求一次管理员权限 (UAC)，以便之后无需重复确认即可启用 TUN。\n\n您随时可以在“设置 → 网络”中卸载该服务。',
+    serviceSectionTitle: 'AxisService 服务 (TUN)', serviceInstalled: '已安装', serviceNotInstalled: '未安装', serviceChecking: '检查中...', serviceInstallBtn: '安装', serviceRemoveBtn: '卸载', serviceRemoved: 'AxisService 已卸载', serviceRemoveFailed: '卸载服务失败',
+    favorites: '收藏', showFavoritesOnly: '仅显示收藏',
+    routingRules: '路由规则', routingRulesDesc: 'Mihomo 格式规则（实验性）', editRules: '编辑规则', saveRules: '保存', clear: '清除',
+    networkSettings: '网络', appSettings: '应用', interfaceSettings: '界面', openSection: '打开', back: '返回',
+    networkSettingsDesc: '代理模式、DNS、测速与路由规则',
+    appSettingsDesc: '开机自启与界面语言',
+    interfaceSettingsDesc: '主题模式、强调色与外观',
+    cancel: '取消', ok: '确定', add: '添加', save: '保存', name: '名称', serverLink: '链接 (vless/vmess/ss/...)',
+    serverAddFailed: '添加服务器失败', serverAdded: '服务器已添加', subscriptionAddFailed: '添加订阅失败',
+    unsupportedServerFormat: '不支持的服务器格式', switchFailed: '切换失败：不支持的服务器格式', adminRightsFailed: '未能获取 TUN 模式所需的管理员权限', connectFailed: '连接失败：请检查服务器或订阅格式', noServersAdded: '尚未添加服务器，请先导入订阅或添加服务器',
+    deleteServer: '删除服务器', exportServer: '导出服务器', copyLink: '复制链接', qrCode: '二维码',
+    serverDeleted: '服务器已删除', serverDeleteFailed: '删除服务器失败', linkCopied: '链接已复制',
+    proxiesCount: '个节点', customServers: '自定义', subscriptionSource: '订阅',
+    syncSubscription: '同步订阅', subscriptionSynced: '订阅已同步', subscriptionSyncFailed: '同步订阅失败',
+    timedOut: '超时',
+    deleteSubscription: '删除订阅', subscriptionDeleted: '订阅已删除', subscriptionDeleteFailed: '删除订阅失败',
+    noServersHint: '请添加订阅或服务器',
+  );
+
+  static AxisStrings of(String? lang) => switch (lang) {
+    'ru' => ru,
+    'zh' => zh,
+    _ => en,
+  };
 }
