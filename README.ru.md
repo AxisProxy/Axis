@@ -13,9 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AxisProxy/Axis/releases/latest">
-    <img src=".github/assets/download.svg" alt="Скачать" width="220">
-  </a>
+  <a href="https://github.com/AxisProxy/Axis/releases/latest"><strong>Скачать последний релиз</strong></a> · <a href="https://github.com/AxisProxy/Axis/releases">Все релизы</a>
 </p>
 
 ## Возможности

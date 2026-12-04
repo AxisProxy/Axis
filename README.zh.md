@@ -13,9 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AxisProxy/Axis/releases/latest">
-    <img src=".github/assets/download.svg" alt="下载最新版本" width="220">
-  </a>
+  <a href="https://github.com/AxisProxy/Axis/releases/latest"><strong>下载最新版本</strong></a> · <a href="https://github.com/AxisProxy/Axis/releases">所有版本</a>
 </p>
 
 ## 主要特性
