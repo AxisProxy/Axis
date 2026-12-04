@@ -23,7 +23,7 @@
 - **Profiles & Scripts:** Subscriptions, Mihomo selectors, custom DNS/routing rules, and Clash Verge-compatible JS extension scripts (`main(config, profileName)`).
 - **Latency Check:** TCP, ICMP, and proxy ping with search, sorting, and favorites.
 - **Material 3 Expressive UI:** Light/Dark/System themes, custom or Windows accent colors, vector country flags, and English / Русский / 中文 support.
-- **Desktop Ready:** Tray mode, autostart, start minimized (`-minimized`), portable mode (`-portable`), single-instance lock, and built-in GitHub Releases updater.
+- **Desktop Ready:** Tray mode, autostart, start minimized (`-minimized`), portable mode (`-portable`) and autoupdater.
 
 ## Build & Run
 
