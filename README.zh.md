@@ -23,7 +23,7 @@
 - **配置与脚本：** 支持订阅管理、Mihomo 策略组、自定义 DNS 与路由规则，以及兼容 Clash Verge 的配置扩展脚本（`main(config, profileName)`）。
 - **延迟测速：** 支持 TCP、ICMP 和代理测速，并提供搜索、排序和收藏功能。
 - **Material 3 Expressive 界面：** 浅色/深色/跟随系统主题、自定义或跟随 Windows 系统强调色、矢量国旗图标，支持 English / Русский / 中文。
-- **桌面端集成：** 托盘最小化、开机自启、启动时最小化（`-minimized`）、便携模式（`-portable`）、单实例保护以及内置 GitHub Releases 自动更新。
+- **桌面端集成：** 托盘最小化、开机自启、启动时最小化（`-minimized`）、便携模式（`-portable`）、以及自动更新
 
 ## 构建与运行
 
