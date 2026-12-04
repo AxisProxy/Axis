@@ -1,7 +1,7 @@
 name: axis
-description: Axis proxy client for Windows.
+description: Axis proxy client for Android.
 publish_to: 'none'
-version: 2.0.1+201
+version: 1.0.1+101
 
 environment:
   sdk: ^3.11.5
@@ -10,9 +10,9 @@ dependencies:
   flutter:
     sdk: flutter
   path: ^1.8.3
+  path_provider: ^2.1.5
   http: ^1.6.0
   flutter_colorpicker: ^1.1.0
-  system_tray: ^2.0.3
   url_launcher: ^6.3.2
   country_flags: ^4.1.2
   qr_flutter: ^4.1.0
@@ -35,13 +35,8 @@ flutter_launcher_icons:
 flutter:
   uses-material-design: true
   assets:
-    - assets/bin/mihomo.exe
     - assets/axis_icon.png
     - assets/notify_icon.png
-    - assets/tray_connected.ico
-    - assets/tray_disconnected.ico
-    - assets/tray_connected.png
-    - assets/tray_disconnected.png
     - assets/axis_icon.svg
     - assets/axis_icon_connected.svg
     - assets/axis_icon_disconnected.svg

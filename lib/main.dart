@@ -1,11 +1,8 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:async';
-import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:path/path.dart' as p;
-import 'package:system_tray/system_tray.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -14,25 +11,12 @@ import 'package:country_flags/country_flags.dart';
 import 'localization.dart';
 import 'core_service.dart';
 import 'app_paths.dart';
-import 'updater_service.dart';
 import 'theme/m3_theme.dart';
 import 'theme/m3_tokens.dart';
 import 'widgets/axis_expressive.dart';
 
-bool _cliStartMinimized = false;
-
-void main(List<String> args) async {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Портативный режим: если exe запущен с -portable, конфиги хранятся рядом
-  // с программой, а не в %LOCALAPPDATA%. Аргументы прокидываются из нативного
-  // раннера (windows/runner/main.cpp -> set_dart_entrypoint_arguments).
-  if (args.any(AppPaths.isPortableArg)) {
-    AppPaths.portable = true;
-  }
-  _cliStartMinimized = args.any((a) {
-    final lower = a.trim().toLowerCase();
-    return lower == '-minimized' || lower == '--minimized';
-  });
   runApp(const AxisApp());
 }
 
@@ -44,22 +28,16 @@ class AxisApp extends StatefulWidget {
 
 class _AxisAppState extends State<AxisApp> {
   Color _seedColor = Colors.blue;
-  Color? _systemAccentColor;
   String _language = 'ru';
-  String _proxyMode = "Системный прокси";
+  String _proxyMode = CoreService.modeProxy;
   String? _selectedServer;
   String _pingMode = 'tcp';
   String _subscriptionName = '';
-  bool _tunEnabled = false;
   bool _customDnsEnabled = false;
   String _dnsPrimary = '1.1.1.1';
   String _dnsSecondary = '8.8.8.8';
-  bool _autoStart = false;
-  bool _startMinimized = false;
   bool _autoConnect = false;
-  bool _autoCheckUpdates = true;
   String _themeMode = 'system';
-  bool _useSystemAccent = false;
 
   bool _blurIpEnabled = true;
 
@@ -84,7 +62,6 @@ class _AxisAppState extends State<AxisApp> {
   }
 
   Future<void> _loadFullConfig() async {
-    await _loadWindowsAccentColor();
     try {
       final file = await _getConfigFile();
       if (await file.exists()) {
@@ -102,20 +79,15 @@ class _AxisAppState extends State<AxisApp> {
             _language = (data['isRussian'] ?? true) ? 'ru' : 'en';
           }
           _seedColor = Color(data['seedColor'] ?? Colors.blue.toARGB32());
-          _proxyMode = data['proxyMode'] ?? "Системный прокси";
+          _proxyMode = CoreService.modeProxy;
           _selectedServer = data['selectedServer'];
           _pingMode = data['pingMode'] ?? 'tcp';
           _subscriptionName = data['subscriptionName'] ?? '';
-          _tunEnabled = data['tunEnabled'] ?? false;
           _customDnsEnabled = data['customDnsEnabled'] ?? false;
           _dnsPrimary = data['dnsPrimary'] ?? '1.1.1.1';
           _dnsSecondary = data['dnsSecondary'] ?? '8.8.8.8';
-          _autoStart = data['autoStart'] ?? false;
-          _startMinimized = data['startMinimized'] ?? false;
           _autoConnect = data['autoConnect'] ?? false;
-          _autoCheckUpdates = data['autoCheckUpdates'] ?? true;
           _themeMode = data['themeMode'] ?? 'system';
-          _useSystemAccent = data['useSystemAccent'] ?? false;
           _blurIpEnabled = data['blurIpEnabled'] ?? true;
           _favorites = List<String>.from(data['favorites'] ?? []);
           _routingRules = data['routingRules'] ?? '';
@@ -127,7 +99,6 @@ class _AxisAppState extends State<AxisApp> {
             );
           }
         });
-        await _loadWindowsAccentColor();
       } else {
         setState(() => _showFirstRunWizard = true);
       }
@@ -136,35 +107,6 @@ class _AxisAppState extends State<AxisApp> {
       setState(() => _showFirstRunWizard = true);
     } finally {
       setState(() => _isLoading = false);
-    }
-  }
-
-  Future<void> _loadWindowsAccentColor() async {
-    if (!Platform.isWindows) return;
-    try {
-      final key = r'HKCU\Software\Microsoft\Windows\DWM';
-      final result = await Process.run('reg', [
-        'query',
-        key,
-        '/v',
-        'AccentColor',
-      ]);
-      final output = '${result.stdout}';
-      final match = RegExp(
-        r'AccentColor\s+REG_DWORD\s+0x([0-9a-fA-F]+)',
-      ).firstMatch(output);
-      if (match == null) return;
-      final value = int.tryParse(match.group(1)!, radix: 16);
-      if (value == null) return;
-      final a = (value >> 24) & 0xFF;
-      final b = (value >> 16) & 0xFF;
-      final g = (value >> 8) & 0xFF;
-      final r = value & 0xFF;
-      setState(() {
-        _systemAccentColor = Color.fromARGB(a == 0 ? 255 : a, r, g, b);
-      });
-    } catch (e) {
-      debugPrint('Accent color read failed: $e');
     }
   }
 
@@ -179,16 +121,11 @@ class _AxisAppState extends State<AxisApp> {
         'selectedServer': _selectedServer,
         'pingMode': _pingMode,
         'subscriptionName': _subscriptionName,
-        'tunEnabled': _tunEnabled,
         'customDnsEnabled': _customDnsEnabled,
         'dnsPrimary': _dnsPrimary,
         'dnsSecondary': _dnsSecondary,
-        'autoStart': _autoStart,
-        'startMinimized': _startMinimized,
         'autoConnect': _autoConnect,
-        'autoCheckUpdates': _autoCheckUpdates,
         'themeMode': _themeMode,
-        'useSystemAccent': _useSystemAccent,
         'blurIpEnabled': _blurIpEnabled,
         'favorites': _favorites,
         'routingRules': _routingRules,
@@ -201,14 +138,22 @@ class _AxisAppState extends State<AxisApp> {
     }
   }
 
-  ThemeData _appTheme(Color seedColor, Brightness brightness) =>
-      buildAxisM3Theme(seedColor, brightness);
+  final Map<int, ThemeData> _themeCache = {};
+
+  ThemeData _appTheme(Color seedColor, Brightness brightness) {
+    final key = seedColor.toARGB32() ^ (brightness.index << 1);
+    return _themeCache.putIfAbsent(
+      key,
+      () => buildAxisM3Theme(seedColor, brightness),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
+        themeAnimationDuration: Duration.zero,
         theme: _appTheme(_seedColor, Brightness.light),
         darkTheme: _appTheme(_seedColor, Brightness.dark),
         home: const Scaffold(body: Center(child: CircularProgressIndicator())),
@@ -221,25 +166,23 @@ class _AxisAppState extends State<AxisApp> {
       _ => View.of(context).platformDispatcher.platformBrightness,
     };
 
-    final activeSeed = _useSystemAccent
-        ? (_systemAccentColor ?? _seedColor)
-        : _seedColor;
+    final activeSeed = _seedColor;
 
     if (_showFirstRunWizard) {
       return MaterialApp(
         debugShowCheckedModeBanner: false,
+        themeAnimationDuration: Duration.zero,
         theme: _appTheme(activeSeed, brightness),
         home: AxisFirstRunWizard(
           initialLanguage: _language,
           initialThemeMode: _themeMode,
           initialSeedColor: _seedColor,
-          initialUseSystemAccent: _useSystemAccent,
-          hasSystemAccent: _systemAccentColor != null,
+          initialUseSystemAccent: false,
+          hasSystemAccent: false,
           onLanguageChanged: (lang) => setState(() => _language = lang),
           onThemeModeChanged: (mode) => setState(() => _themeMode = mode),
           onAccentChanged: (color, useSystem) => setState(() {
             _seedColor = color;
-            _useSystemAccent = useSystem;
           }),
           onImportSubscription: (url, name) =>
               _wizardCoreService.addSubscription(url: url, customName: name),
@@ -259,6 +202,7 @@ class _AxisAppState extends State<AxisApp> {
     }
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      themeAnimationDuration: Duration.zero,
       theme: _appTheme(activeSeed, brightness),
       home: MainNavigation(
         config: {
@@ -269,15 +213,11 @@ class _AxisAppState extends State<AxisApp> {
           'selectedServer': _selectedServer,
           'pingMode': _pingMode,
           'subscriptionName': _subscriptionName,
-          'tunEnabled': _tunEnabled,
           'customDnsEnabled': _customDnsEnabled,
           'dnsPrimary': _dnsPrimary,
           'dnsSecondary': _dnsSecondary,
-          'autoStart': _autoStart,
-          'startMinimized': _startMinimized,
           'autoConnect': _autoConnect,
           'themeMode': _themeMode,
-          'useSystemAccent': _useSystemAccent,
           'blurIpEnabled': _blurIpEnabled,
           'favorites': _favorites,
           'routingRules': _routingRules,
@@ -295,18 +235,12 @@ class _AxisAppState extends State<AxisApp> {
             _pingMode = newConfig['pingMode'] ?? _pingMode;
             _subscriptionName =
                 newConfig['subscriptionName'] ?? _subscriptionName;
-            _tunEnabled = newConfig['tunEnabled'] ?? _tunEnabled;
             _customDnsEnabled =
                 newConfig['customDnsEnabled'] ?? _customDnsEnabled;
             _dnsPrimary = newConfig['dnsPrimary'] ?? _dnsPrimary;
             _dnsSecondary = newConfig['dnsSecondary'] ?? _dnsSecondary;
-            _autoStart = newConfig['autoStart'] ?? _autoStart;
-            _startMinimized = newConfig['startMinimized'] ?? _startMinimized;
             _autoConnect = newConfig['autoConnect'] ?? _autoConnect;
-            _autoCheckUpdates =
-                newConfig['autoCheckUpdates'] ?? _autoCheckUpdates;
             _themeMode = newConfig['themeMode'] ?? _themeMode;
-            _useSystemAccent = newConfig['useSystemAccent'] ?? _useSystemAccent;
             _blurIpEnabled = newConfig['blurIpEnabled'] ?? _blurIpEnabled;
             _favorites = List<String>.from(
               newConfig['favorites'] ?? _favorites,
@@ -458,17 +392,19 @@ class _MainNavigationState extends State<MainNavigation> {
   bool _isConnecting = false;
   IpInfo _ipInfo = const IpInfo('...', null);
   int _ipFetchEpoch = 0;
-  bool _isFetchingIp = false;
   String? _selectedServer;
 
-  bool _blurIpEnabled = true;
   String _pingMode = 'tcp';
   String _subscriptionName = '';
   Timer? _updateTimer;
   Timer? _uptimeTimer;
+  StreamSubscription<({int up, int down})>? _trafficSub;
   final ValueNotifier<String> _uptimeNotifier = ValueNotifier<String>('00:00');
+  final ValueNotifier<({int up, int down})> _trafficNotifier =
+      ValueNotifier<({int up, int down})>((up: 0, down: 0));
   DateTime? _connectedSince;
   bool _isPingingAll = false;
+  bool _isPingingSingle = false;
   bool _sortByPing = false;
   bool _showFavoritesOnly = false;
   final ValueNotifier<bool> _ipHoveredNotifier = ValueNotifier<bool>(false);
@@ -491,8 +427,6 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   final CoreService _coreService = CoreService();
-  final SystemTray _systemTray = SystemTray();
-  final AppWindow _appWindow = AppWindow();
   final TextEditingController _dnsPrimaryController = TextEditingController();
   final TextEditingController _dnsSecondaryController = TextEditingController();
 
@@ -508,24 +442,12 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   @override
-  void didUpdateWidget(covariant MainNavigation oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final oldLang =
-        (oldWidget.config['language'] as String?) ??
-        (oldWidget.config['isRussian'] == true ? 'ru' : 'en');
-    if (oldLang != _currentLang) {
-      _updateTrayMenu();
-    }
-  }
-
-  @override
   void initState() {
     super.initState();
-    _coreService.currentMode = widget.config['proxyMode'];
+    _coreService.currentMode = CoreService.modeProxy;
     _selectedServer = widget.config['selectedServer'];
     _pingMode = widget.config['pingMode'] ?? 'tcp';
     _subscriptionName = widget.config['subscriptionName'] ?? '';
-    _blurIpEnabled = widget.config['blurIpEnabled'] ?? true;
     _dnsPrimaryController.text = widget.config['dnsPrimary'] ?? '1.1.1.1';
     _dnsSecondaryController.text = widget.config['dnsSecondary'] ?? '8.8.8.8';
     _coreService.applySettings(
@@ -557,7 +479,9 @@ class _MainNavigationState extends State<MainNavigation> {
   void dispose() {
     _updateTimer?.cancel();
     _uptimeTimer?.cancel();
+    _trafficSub?.cancel();
     _uptimeNotifier.dispose();
+    _trafficNotifier.dispose();
     _ipHoveredNotifier.dispose();
     _selectedIndexNotifier.dispose();
     _proxySearchController.dispose();
@@ -569,232 +493,13 @@ class _MainNavigationState extends State<MainNavigation> {
 
   Future<void> _initializeBackgroundServices() async {
     try {
-      await _coreService.cleanupStaleSystemProxy();
-    } catch (e) {
-      debugPrint('Stale system proxy cleanup failed: $e');
-    }
-    try {
       await _restoreSelectedServer();
     } catch (e) {
       debugPrint('Restore selected server failed: $e');
     }
-    try {
-      await _initSystemTray();
-    } catch (e) {
-      debugPrint('System tray init failed: $e');
-    }
-    if (widget.config['startMinimized'] == true || _cliStartMinimized) {
-      await _hideWindowToTray();
-    }
     if (widget.config['autoConnect'] == true && mounted && !_isConnected) {
-      final isTun = _coreService.currentMode == CoreService.modeTun;
-      final canAutoConnect = !isTun ||
-          await _coreService.isServiceAvailable() ||
-          await _coreService.isRunningAsAdmin();
-      if (canAutoConnect && mounted && !_isConnected) {
-        await _handleConnect();
-      }
+      await _handleConnect();
     }
-    if (widget.config['autoCheckUpdates'] != false && mounted) {
-      unawaited(_checkForUpdates(silent: true));
-    }
-  }
-
-  bool _isCheckingUpdates = false;
-
-  Future<void> _checkForUpdates({bool silent = false}) async {
-    if (_isCheckingUpdates) return;
-    if (mounted) {
-      setState(() => _isCheckingUpdates = true);
-    }
-    try {
-      final result = await UpdaterService.checkForUpdates();
-      if (!mounted) return;
-      if (result.hasUpdate && result.info != null) {
-        await _showUpdateDialog(result.info!);
-      } else if (!silent) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              result.error != null ? '${s.updateFailed}: ${result.error}' : s.upToDate,
-            ),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isCheckingUpdates = false);
-      }
-    }
-  }
-
-  Future<void> _showUpdateDialog(AppUpdateInfo info) async {
-    if (!mounted) return;
-    bool isUpdating = false;
-    double progress = 0.0;
-    String stageText = s.updateDownloading;
-    String? errorMsg;
-
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: !isUpdating,
-      builder: (ctx) {
-        final cs = Theme.of(ctx).colorScheme;
-        final textTheme = Theme.of(ctx).textTheme;
-        return StatefulBuilder(
-          builder: (dialogCtx, setDialogState) {
-            return PopScope(
-              canPop: !isUpdating,
-              child: AlertDialog(
-                shape: RoundedRectangleBorder(
-                  borderRadius: MdShape.extraLargeRadius,
-                ),
-                title: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: cs.primaryContainer,
-                        borderRadius: MdShape.mediumRadius,
-                      ),
-                      child: Icon(
-                        Icons.system_update_rounded,
-                        color: cs.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            s.updateAvailable,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'v${info.currentVersion} → v${info.latestVersion}',
-                            style: textTheme.labelMedium?.copyWith(
-                              color: cs.primary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                content: SizedBox(
-                  width: 440,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (info.releaseNotes.isNotEmpty && !isUpdating)
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxHeight: 220),
-                          child: Container(
-                            padding: const EdgeInsets.all(MdSpacing.sm),
-                            decoration: BoxDecoration(
-                              color: cs.surfaceContainerHigh,
-                              borderRadius: MdShape.mediumRadius,
-                            ),
-                            child: SingleChildScrollView(
-                              child: Text(
-                                info.releaseNotes,
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: cs.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (isUpdating) ...[
-                        Text(
-                          stageText,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: MdSpacing.sm),
-                        AxisWavyLinearProgressIndicator(
-                          value: progress,
-                          height: 14,
-                        ),
-                      ],
-                      if (errorMsg != null) ...[
-                        const SizedBox(height: MdSpacing.sm),
-                        Text(
-                          errorMsg!,
-                          style: textTheme.bodySmall?.copyWith(color: cs.error),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                actions: [
-                  if (!isUpdating)
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: Text(s.updateLater),
-                    ),
-                  FilledButton.icon(
-                    onPressed: isUpdating
-                        ? null
-                        : () async {
-                            if (info.downloadUrl == null) {
-                              await launchUrl(Uri.parse(info.releaseUrl));
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              return;
-                            }
-                            setDialogState(() {
-                              isUpdating = true;
-                              progress = 0.05;
-                              stageText = s.updateDownloading;
-                              errorMsg = null;
-                            });
-                            final ok =
-                                await UpdaterService.downloadAndApplyUpdate(
-                              info,
-                              onProgress: (stage, p) {
-                                if (!dialogCtx.mounted) return;
-                                setDialogState(() {
-                                  progress = p;
-                                  stageText = stage == 'installing'
-                                      ? s.updateInstalling
-                                      : s.updateDownloading;
-                                });
-                              },
-                              beforeExit: () => _coreService.stop(),
-                            );
-                            if (!ok && dialogCtx.mounted) {
-                              setDialogState(() {
-                                isUpdating = false;
-                                errorMsg = s.updateFailed;
-                              });
-                            }
-                          },
-                    icon: isUpdating
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Icon(
-                            info.downloadUrl != null
-                                ? Icons.download_rounded
-                                : Icons.open_in_new_rounded,
-                            size: 18,
-                          ),
-                    label: Text(s.updateDownloadInstall),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
   }
 
   // Missing methods from original code
@@ -835,46 +540,6 @@ class _MainNavigationState extends State<MainNavigation> {
     _emitConfigChange({...widget.config, 'selectedServer': fallback});
   }
 
-  Future<void> _initSystemTray() async {
-    try {
-      final iconPath = _trayIconPath(
-        Platform.isWindows
-            ? 'assets/tray_disconnected.ico'
-            : 'assets/tray_disconnected.ico',
-      );
-      if (iconPath == null) return;
-      await _systemTray.initSystemTray(title: "Axis VPN", iconPath: iconPath);
-      await _updateTrayMenu();
-      _systemTray.registerSystemTrayEventHandler((name) {
-        if (name == kSystemTrayEventClick) {
-          _appWindow.show();
-        } else if (name == kSystemTrayEventRightClick) {
-          _systemTray.popUpContextMenu();
-        }
-      });
-    } catch (e) {
-      debugPrint("Tray error: $e");
-    }
-  }
-
-  String? _trayIconPath(String assetPath) {
-    if (assetPath.isEmpty) return null;
-    if (Platform.isMacOS) return assetPath;
-    return p.join(
-      p.dirname(Platform.resolvedExecutable),
-      'data',
-      'flutter_assets',
-      assetPath,
-    );
-  }
-
-  Future<void> _updateTrayIcon() async {
-    final connectedIcon = _trayIconPath('assets/tray_connected.ico');
-    final disconnectedIcon = _trayIconPath('assets/tray_disconnected.ico');
-    if (connectedIcon == null || disconnectedIcon == null) return;
-    await _systemTray.setImage(_isConnected ? connectedIcon : disconnectedIcon);
-  }
-
   Future<void> _pingAllServers() async {
     setState(() => _isPingingAll = true);
     final results = await _coreService.pingAllServers(_pingMode);
@@ -883,6 +548,186 @@ class _MainNavigationState extends State<MainNavigation> {
       _pingByServer = results;
       _isPingingAll = false;
     });
+  }
+
+  Future<void> _pingSelectedServer() async {
+    final target = _selectedServer;
+    if (target == null || _isPingingSingle) return;
+    setState(() => _isPingingSingle = true);
+    final ms = await _coreService.pingServer(target, _pingMode);
+    if (!mounted) return;
+    setState(() {
+      _pingByServer[target] = ms;
+      _isPingingSingle = false;
+    });
+  }
+
+  Future<void> _showQuickServerSheet() async {
+    final selectors = await _coreService.getSelectors();
+    if (!mounted) return;
+    final primaryGroup = selectors.isNotEmpty ? selectors.first : null;
+    final nodes = primaryGroup?.all ?? <String>[];
+    if (nodes.isEmpty) {
+      _selectTab(1);
+      return;
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        final textTheme = Theme.of(ctx).textTheme;
+        final maxH = MediaQuery.sizeOf(ctx).height * 0.62;
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: maxH),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _decodeDisplayName(primaryGroup!.name),
+                            style: textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (_subscriptionName.isNotEmpty)
+                            Text(
+                              _subscriptionName,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _selectTab(1);
+                      },
+                      icon: const Icon(Icons.tune_rounded, size: 18),
+                      label: Text(s.proxiesLabel),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                  itemCount: nodes.length,
+                  itemBuilder: (_, index) {
+                    final node = nodes[index];
+                    final selected = node == _selectedServer;
+                    final pingMs = _pingByServer[node];
+                    final cc = _displayCountryCodeFromRaw(node);
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Material(
+                        color: selected
+                            ? cs.secondaryContainer
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(16),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          leading: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? cs.surface.withValues(alpha: 0.45)
+                                  : cs.surfaceContainerHigh,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            alignment: Alignment.center,
+                            child: _hasSupportedFlag(cc)
+                                ? _countryFlag(cc!, width: 22, height: 16)
+                                : Icon(
+                                    Icons.public_rounded,
+                                    size: 18,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                          ),
+                          title: Text(
+                            _displayServerNameFromRaw(node),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight:
+                                  selected ? FontWeight.w700 : FontWeight.w500,
+                              color: selected
+                                  ? cs.onSecondaryContainer
+                                  : cs.onSurface,
+                            ),
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (pingMs != null)
+                                Text(
+                                  '$pingMs ms',
+                                  style: textTheme.labelMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: pingMs < 150
+                                        ? Colors.green
+                                        : (pingMs < 350
+                                            ? Colors.orange
+                                            : cs.error),
+                                  ),
+                                ),
+                              if (selected) ...[
+                                const SizedBox(width: 8),
+                                Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 20,
+                                  color: cs.primary,
+                                ),
+                              ],
+                            ],
+                          ),
+                          onTap: () async {
+                            Navigator.pop(ctx);
+                            if (node == _selectedServer) return;
+                            await _coreService.selectInSelector(
+                              primaryGroup.name,
+                              node,
+                            );
+                            if (!mounted) return;
+                            setState(() => _selectedServer = node);
+                            _emitConfigChange({
+                              ...widget.config,
+                              'selectedServer': node,
+                            });
+                          },
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   String _displayServerName(ServerEntry entry) {
@@ -960,21 +805,24 @@ class _MainNavigationState extends State<MainNavigation> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(s.addServer),
-        content: SizedBox(
-          width: 460,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: InputDecoration(labelText: s.name),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: linkCtrl,
-                decoration: InputDecoration(labelText: s.serverLink),
-              ),
-            ],
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: InputDecoration(labelText: s.name),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: linkCtrl,
+                  decoration: InputDecoration(labelText: s.serverLink),
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -1015,21 +863,24 @@ class _MainNavigationState extends State<MainNavigation> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(s.addSubscription),
-        content: SizedBox(
-          width: 460,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: urlCtrl,
-                decoration: InputDecoration(labelText: s.subUrl),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: nameCtrl,
-                decoration: InputDecoration(labelText: s.subscriptionName),
-              ),
-            ],
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: urlCtrl,
+                  decoration: InputDecoration(labelText: s.subUrl),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: nameCtrl,
+                  decoration: InputDecoration(labelText: s.subscriptionName),
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -1215,44 +1066,12 @@ class _MainNavigationState extends State<MainNavigation> {
     }
   }
 
-  Future<void> _updateTrayMenu() async {
-    final Menu menu = Menu();
-    await menu.buildFrom([
-      MenuItemLabel(
-        label: _isConnected ? s.disconnect : s.connect,
-        onClicked: (_) => _handleConnect(),
-      ),
-      MenuSeparator(),
-      MenuItemLabel(label: s.showWindow, onClicked: (_) => _appWindow.show()),
-      MenuItemLabel(
-        label: s.exit,
-        onClicked: (_) async {
-          await _coreService.stop();
-          exit(0);
-        },
-      ),
-    ]);
-    await _systemTray.setContextMenu(menu);
-    await _updateTrayIcon();
-  }
-
-  Future<void> _hideWindowToTray() async {
-    try {
-      await _appWindow.hide();
-    } catch (e) {
-      debugPrint('Hide to tray error: $e');
-    }
-  }
-
   Future<void> _refreshPublicIp({
     String? previousIp,
     int attempts = 5,
   }) async {
     if (!_isConnected) return;
     final epoch = ++_ipFetchEpoch;
-    if (mounted) {
-      setState(() => _isFetchingIp = true);
-    }
     IpInfo? latest;
     final prevTrimmed = previousIp?.trim();
     for (int i = 0; i < attempts; i++) {
@@ -1279,243 +1098,10 @@ class _MainNavigationState extends State<MainNavigation> {
     }
     if (!mounted || !_isConnected || epoch != _ipFetchEpoch) return;
     setState(() {
-      _isFetchingIp = false;
       if (latest != null) {
         _ipInfo = latest;
       }
     });
-  }
-
-  Future<void> _switchProxyMode(String v) async {
-    if (v == _coreService.currentMode) return;
-    if (v == CoreService.modeTun) {
-      final tunReady = await _ensureTunReady();
-      if (!tunReady) return;
-    }
-    _coreService.currentMode = v;
-    final tunEnabled = v == CoreService.modeTun;
-    _coreService.applySettings(CoreSettings(
-      tunEnabled: tunEnabled,
-      customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
-      dnsPrimary: _dnsPrimaryController.text.trim(),
-      dnsSecondary: _dnsSecondaryController.text.trim(),
-      routingRules: widget.config['routingRules'] ?? '',
-    ));
-    _emitConfigChange({...widget.config, 'proxyMode': v, 'tunEnabled': tunEnabled});
-    if (_isConnected) {
-      await _coreService.stop();
-      final started = await _coreService.initAndStart();
-      if (!mounted) return;
-      if (!started) {
-        _uptimeTimer?.cancel();
-        _uptimeTimer = null;
-        _ipFetchEpoch++;
-        setState(() {
-          _isConnected = false;
-          _isFetchingIp = false;
-          _connectedSince = null;
-          _ipInfo = IpInfo(s.disconnected, null);
-        });
-        await _updateTrayMenu();
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(s.connectFailed)),
-        );
-      } else {
-        unawaited(_refreshPublicIp(previousIp: _ipInfo.ip));
-      }
-    }
-  }
-
-  bool _isManagingService = false;
-
-  String _serviceStepText(String step) => switch (step) {
-    'checking_binary' => s.serviceCheckingBinary,
-    'requesting_uac' => s.serviceRequestingUac,
-    'starting_service' => s.serviceStarting,
-    'ready' => s.serviceReady,
-    _ => s.serviceInstalling,
-  };
-
-  Future<bool> _installServiceWithDialog() async {
-    if (!mounted) return false;
-    final progressNotifier = ValueNotifier<double>(0.08);
-    final stepNotifier = ValueNotifier<String>(
-      _serviceStepText('checking_binary'),
-    );
-
-    bool dialogOpen = true;
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) {
-        final cs = Theme.of(ctx).colorScheme;
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: MdShape.extraLargeRadius,
-          ),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: cs.primaryContainer,
-                  borderRadius: MdShape.mediumRadius,
-                ),
-                child: Icon(
-                  Icons.admin_panel_settings_rounded,
-                  color: cs.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  s.serviceInstallTitle,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-          content: SizedBox(
-            width: 360,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ValueListenableBuilder<String>(
-                  valueListenable: stepNotifier,
-                  builder: (_, stepText, _) => Text(
-                    stepText,
-                    style: TextStyle(color: cs.onSurfaceVariant),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ValueListenableBuilder<double>(
-                  valueListenable: progressNotifier,
-                  builder: (_, value, _) => AxisWavyLinearProgressIndicator(
-                    value: value,
-                    height: 14,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    ).whenComplete(() => dialogOpen = false);
-
-    final installed = await _coreService.installAndStartService(
-      onProgress: (step, progress) {
-        stepNotifier.value = _serviceStepText(step);
-        progressNotifier.value = progress;
-      },
-    );
-
-    if (dialogOpen && mounted) {
-      Navigator.of(context, rootNavigator: true).pop();
-    }
-    progressNotifier.dispose();
-    stepNotifier.dispose();
-    if (mounted) {
-      setState(() {});
-      _settingsPageRefresh?.call();
-    }
-    return installed;
-  }
-
-  Future<void> _uninstallServiceWithFeedback() async {
-    if (_isManagingService) return;
-    setState(() => _isManagingService = true);
-    _settingsPageRefresh?.call();
-    try {
-      if (_isConnected && _coreService.currentMode == CoreService.modeTun) {
-        await _coreService.stop();
-        _uptimeTimer?.cancel();
-        _uptimeTimer = null;
-        _uptimeNotifier.value = '00:00';
-        if (mounted) {
-          setState(() {
-            _isConnected = false;
-            _connectedSince = null;
-            _ipInfo = IpInfo(s.disconnected, null);
-          });
-          await _updateTrayMenu();
-        }
-      }
-      final removed = await _coreService.uninstallService();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(removed ? s.serviceRemoved : s.serviceRemoveFailed),
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isManagingService = false);
-        _settingsPageRefresh?.call();
-      }
-    }
-  }
-
-  Future<bool> _ensureTunReady() async {
-    if (await _coreService.isServiceAvailable()) return true;
-    if (await _coreService.isRunningAsAdmin()) return true;
-    if (!mounted) return false;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        final cs = Theme.of(ctx).colorScheme;
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: MdShape.extraLargeRadius,
-          ),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: cs.primaryContainer,
-                  borderRadius: MdShape.mediumRadius,
-                ),
-                child: Icon(
-                  Icons.admin_panel_settings_rounded,
-                  color: cs.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  s.serviceTunTitle,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-          content: Text(s.serviceTunDesc),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(s.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(s.serviceInstallBtn),
-            ),
-          ],
-        );
-      },
-    );
-    if (confirmed != true) return false;
-
-    final installed = await _installServiceWithDialog();
-    if (installed) return true;
-
-    if (!mounted) return false;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(s.adminRightsFailed)));
-    return false;
   }
 
   Future<void> _handleConnect() async {
@@ -1528,21 +1114,19 @@ class _MainNavigationState extends State<MainNavigation> {
       ]);
       _uptimeTimer?.cancel();
       _uptimeTimer = null;
+      _trafficSub?.cancel();
+      _trafficSub = null;
+      _trafficNotifier.value = (up: 0, down: 0);
       _uptimeNotifier.value = '00:00';
       _ipFetchEpoch++;
       if (!mounted) return;
       setState(() {
         _isConnecting = false;
         _isConnected = false;
-        _isFetchingIp = false;
         _connectedSince = null;
         _ipInfo = IpInfo(s.disconnected, null);
       });
     } else {
-      if (_coreService.currentMode == CoreService.modeTun) {
-        final tunReady = await _ensureTunReady();
-        if (!tunReady) return;
-      }
       if (_selectedServer == null) {
         final selectors = await _coreService.getSelectors();
         if (selectors.isEmpty) {
@@ -1570,7 +1154,6 @@ class _MainNavigationState extends State<MainNavigation> {
           _isConnected = false;
           _ipInfo = IpInfo(s.disconnected, null);
         });
-        await _updateTrayMenu();
         if (!mounted) return;
         ScaffoldMessenger.of(
           context,
@@ -1586,6 +1169,12 @@ class _MainNavigationState extends State<MainNavigation> {
           _uptimeNotifier.value = _formatUptime();
         }
       });
+      _trafficSub?.cancel();
+      _trafficSub = _coreService.trafficStream().listen((t) {
+        if (mounted && _isConnected) {
+          _trafficNotifier.value = t;
+        }
+      });
       setState(() {
         _isConnecting = false;
         _isConnected = true;
@@ -1593,7 +1182,6 @@ class _MainNavigationState extends State<MainNavigation> {
       });
       unawaited(_refreshPublicIp(attempts: 6));
     }
-    await _updateTrayMenu();
   }
 
   @override
@@ -1601,13 +1189,7 @@ class _MainNavigationState extends State<MainNavigation> {
     final cs = Theme.of(context).colorScheme;
     final s = this.s;
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) async {
-        if (didPop) return;
-        await _hideWindowToTray();
-      },
-      child: LayoutBuilder(
+    return LayoutBuilder(
         builder: (context, constraints) {
           final isCompact = MdWindowSizeClass.fromWidth(constraints.maxWidth).isCompact;
 
@@ -1691,7 +1273,7 @@ class _MainNavigationState extends State<MainNavigation> {
                   ),
                 ),
                 isCompact
-                    ? content
+                    ? SafeArea(bottom: false, child: content)
                     : Row(
                         children: [
                           ValueListenableBuilder<int>(
@@ -1713,8 +1295,7 @@ class _MainNavigationState extends State<MainNavigation> {
             ),
           );
         },
-      ),
-    );
+      );
   }
 
   bool _hasSupportedFlag(String? countryCode) {
@@ -1769,19 +1350,28 @@ class _MainNavigationState extends State<MainNavigation> {
     return h > 0 ? '$h:$m:$sec' : '$m:$sec';
   }
 
+  String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    final kb = bytes / 1024;
+    if (kb < 1024) return '${kb.toStringAsFixed(1)} KB';
+    final mb = kb / 1024;
+    if (mb < 1024) return '${mb.toStringAsFixed(1)} MB';
+    final gb = mb / 1024;
+    return '${gb.toStringAsFixed(2)} GB';
+  }
+
+  String _formatSpeed(int bytesPerSec) => '${_formatBytes(bytesPerSec)}/s';
+
+  String _formatExpireDate(int epochSeconds) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(epochSeconds * 1000);
+    final d = dt.day.toString().padLeft(2, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    return '$d.$m.${dt.year}';
+  }
+
   Widget _dashboard(ColorScheme cs) {
     final textTheme = Theme.of(context).textTheme;
-    final ip = _ipInfo.ip.trim();
-    final hasRealIp =
-        ip.isNotEmpty &&
-        ip != '...' &&
-        ip != '0.0.0.0' &&
-        ip != s.disconnected;
-    final modeLabel = switch (_coreService.currentMode) {
-      CoreService.modeTun => 'TUN',
-      CoreService.modeProxy => s.simpleProxy,
-      _ => s.sysProxy,
-    };
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
 
     final heroCard = Card(
       elevation: 0,
@@ -1792,12 +1382,15 @@ class _MainNavigationState extends State<MainNavigation> {
         side: BorderSide(color: cs.outlineVariant, width: 1),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(MdSpacing.md),
+        padding: EdgeInsets.all(isCompact ? 16 : MdSpacing.md),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            AxisCoreEmblem(isConnected: _isConnected),
-            const SizedBox(width: MdSpacing.md),
+            AxisCoreEmblem(
+              isConnected: _isConnected,
+              size: isCompact ? 82 : 112,
+            ),
+            SizedBox(width: isCompact ? 14 : MdSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1821,223 +1414,13 @@ class _MainNavigationState extends State<MainNavigation> {
                   const SizedBox(height: MdSpacing.xs + 4),
                   Text(
                     _greetingText(),
-                    style: textTheme.headlineMedium?.copyWith(
+                    style: (isCompact
+                            ? textTheme.headlineSmall
+                            : textTheme.headlineMedium)
+                        ?.copyWith(
                       color: cs.onSurface,
                       fontWeight: FontWeight.w600,
                     ),
-                  ),
-                  const SizedBox(height: MdSpacing.xs + 4),
-                  Wrap(
-                    spacing: MdSpacing.xs,
-                    runSpacing: MdSpacing.xs,
-                    children: [
-                      PopupMenuButton<String>(
-                        initialValue: _coreService.currentMode,
-                        onSelected: _switchProxyMode,
-                        tooltip: s.proxyMode,
-                        itemBuilder: (ctx) => [
-                          PopupMenuItem(
-                            value: 'Системный прокси',
-                            child: Row(
-                              children: [
-                                const Icon(Icons.public, size: 18),
-                                const SizedBox(width: 10),
-                                Text(s.sysProxy),
-                              ],
-                            ),
-                          ),
-                          PopupMenuItem(
-                            value: 'Просто прокси',
-                            child: Row(
-                              children: [
-                                const Icon(Icons.lan_outlined, size: 18),
-                                const SizedBox(width: 10),
-                                Text(s.simpleProxy),
-                              ],
-                            ),
-                          ),
-                          PopupMenuItem(
-                            value: 'TUN',
-                            child: Row(
-                              children: [
-                                const Icon(Icons.vpn_key_outlined, size: 18),
-                                const SizedBox(width: 10),
-                                Text(s.tunMode),
-                              ],
-                            ),
-                          ),
-                        ],
-                        child: Material(
-                          color: cs.surfaceContainerHigh,
-                          borderRadius: MdShape.fullRadius,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  _coreService.currentMode ==
-                                          CoreService.modeTun
-                                      ? Icons.vpn_key_outlined
-                                      : (_coreService.currentMode ==
-                                                CoreService.modeProxy
-                                            ? Icons.lan_outlined
-                                            : Icons.public),
-                                  size: 15,
-                                  color: cs.onSurfaceVariant,
-                                ),
-                                const SizedBox(width: 7),
-                                Text(
-                                  modeLabel,
-                                  style: textTheme.labelLarge?.copyWith(
-                                    color: cs.onSurfaceVariant,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  size: 16,
-                                  color: cs.onSurfaceVariant,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (_isConnected)
-                        ValueListenableBuilder<String>(
-                          valueListenable: _uptimeNotifier,
-                          builder: (context, uptime, _) {
-                            return AxisInfoChip(
-                              leading: Icon(
-                                Icons.schedule_rounded,
-                                size: 15,
-                                color: cs.onSurfaceVariant,
-                              ),
-                              label: uptime,
-                              containerColor: cs.surfaceContainerHigh,
-                              contentColor: cs.onSurfaceVariant,
-                            );
-                          },
-                        ),
-                      if (_isConnected && (hasRealIp || _isFetchingIp))
-                        MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          onEnter: (_) => _ipHoveredNotifier.value = true,
-                          onExit: (_) => _ipHoveredNotifier.value = false,
-                          child: Material(
-                            color: cs.surfaceContainerHigh,
-                            borderRadius: MdShape.fullRadius,
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: _isFetchingIp
-                                  ? null
-                                  : () => _refreshPublicIp(attempts: 3),
-                              borderRadius: MdShape.fullRadius,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 7,
-                                ),
-                                child: hasRealIp
-                                    ? Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          if (_ipInfo.countryCode != null) ...[
-                                            _countryFlag(
-                                              _ipInfo.countryCode!,
-                                              width: 18,
-                                              height: 13,
-                                              radius: 3,
-                                            ),
-                                            const SizedBox(width: 6),
-                                          ],
-                                          ValueListenableBuilder<bool>(
-                                            valueListenable: _ipHoveredNotifier,
-                                            builder: (ctx, isHovered, _) {
-                                              final showClear =
-                                                  !_blurIpEnabled || isHovered;
-                                              final ipStyle = textTheme
-                                                  .labelLarge
-                                                  ?.copyWith(
-                                                    color: cs.primary,
-                                                    fontFamily: _monoFontFamily,
-                                                    fontWeight: FontWeight.w600,
-                                                  );
-                                              return Stack(
-                                                alignment: Alignment.centerLeft,
-                                                children: [
-                                                  AnimatedOpacity(
-                                                    opacity:
-                                                        showClear ? 1.0 : 0.0,
-                                                    duration: MdMotion
-                                                        .defaultEffectsDuration,
-                                                    curve: MdMotion
-                                                        .expressiveDefaultEffects,
-                                                    child: Text(
-                                                      ip,
-                                                      style: ipStyle,
-                                                    ),
-                                                  ),
-                                                  if (_blurIpEnabled)
-                                                    AnimatedOpacity(
-                                                      opacity:
-                                                          showClear ? 0.0 : 1.0,
-                                                      duration: MdMotion
-                                                          .defaultEffectsDuration,
-                                                      curve: MdMotion
-                                                          .expressiveDefaultEffects,
-                                                      child: RepaintBoundary(
-                                                        child: ImageFiltered(
-                                                          imageFilter:
-                                                              ImageFilter.blur(
-                                                            sigmaX: 7.0,
-                                                            sigmaY: 7.0,
-                                                          ),
-                                                          child: Text(
-                                                            ip,
-                                                            style: ipStyle,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                ],
-                                              );
-                                            },
-                                          ),
-                                        ],
-                                      )
-                                    : Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          SizedBox(
-                                            width: 12,
-                                            height: 12,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: cs.primary,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            '...',
-                                            style: textTheme.labelLarge
-                                                ?.copyWith(
-                                                  color: cs.onSurfaceVariant,
-                                                  fontFamily: _monoFontFamily,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
                   ),
                 ],
               ),
@@ -2047,19 +1430,27 @@ class _MainNavigationState extends State<MainNavigation> {
       ),
     );
 
+    final selectedPing =
+        _selectedServer != null ? _pingByServer[_selectedServer!] : null;
+    final pingColor = selectedPing == null
+        ? cs.onSurfaceVariant
+        : (selectedPing < 150
+              ? Colors.green
+              : (selectedPing < 350 ? Colors.orange : cs.error));
+
     final serverCard = Material(
       color: cs.surfaceContainer,
       borderRadius: MdShape.largeIncreasedRadius,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => _selectTab(1),
+        onTap: isCompact ? _showQuickServerSheet : () => _selectTab(1),
         child: Padding(
-          padding: const EdgeInsets.all(MdSpacing.sm),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
                   color: cs.secondaryContainer,
                   borderRadius: MdShape.mediumRadius,
@@ -2071,28 +1462,22 @@ class _MainNavigationState extends State<MainNavigation> {
                         ))
                     ? _countryFlag(
                         _displayCountryCodeFromRaw(_selectedServer!)!,
-                        width: 24,
-                        height: 18,
+                        width: 26,
+                        height: 19,
                         radius: 4,
                       )
                     : Icon(
                         Icons.public,
-                        size: 22,
+                        size: 24,
                         color: cs.onSecondaryContainer,
                       ),
               ),
-              const SizedBox(width: MdSpacing.sm),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      s.proxiesLabel,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
                     Text(
                       _selectedServer != null
                           ? _displayServerNameFromRaw(_selectedServer!)
@@ -2101,11 +1486,71 @@ class _MainNavigationState extends State<MainNavigation> {
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.emphasizedTitleMedium,
                     ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _subscriptionName.isNotEmpty
+                          ? _subscriptionName
+                          : s.proxiesLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
                   ],
                 ),
               ),
+              if (_selectedServer != null) ...[
+                const SizedBox(width: 8),
+                Material(
+                  color: cs.surfaceContainerHigh,
+                  borderRadius: MdShape.fullRadius,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: _isPingingSingle ? null : _pingSelectedServer,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      child: _isPingingSingle
+                          ? SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: cs.primary,
+                              ),
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.speed_rounded,
+                                  size: 14,
+                                  color: pingColor,
+                                ),
+                                if (selectedPing != null) ...[
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '$selectedPing ms',
+                                    style: textTheme.labelMedium?.copyWith(
+                                      color: pingColor,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(width: 4),
               Icon(
-                Icons.chevron_right_rounded,
+                isCompact
+                    ? Icons.unfold_more_rounded
+                    : Icons.chevron_right_rounded,
                 size: 22,
                 color: cs.onSurfaceVariant,
               ),
@@ -2115,63 +1560,324 @@ class _MainNavigationState extends State<MainNavigation> {
       ),
     );
 
-    final profileCard = Material(
-      color: cs.surfaceContainer,
-      borderRadius: MdShape.largeIncreasedRadius,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _selectTab(2),
-        child: Padding(
-          padding: const EdgeInsets.all(MdSpacing.sm),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: cs.tertiaryContainer,
-                  borderRadius: MdShape.mediumRadius,
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.folder_outlined,
-                  size: 22,
-                  color: cs.onTertiaryContainer,
+    final subscriptionCard = FutureBuilder<List<SubscriptionGroup>>(
+      future: _subscriptionsFuture,
+      builder: (context, snap) {
+        final groups = snap.data ?? const <SubscriptionGroup>[];
+        final activeId = widget.config['activeSubscriptionId'] as String?;
+        SubscriptionGroup? group;
+        if (groups.isNotEmpty) {
+          group = groups.firstWhere(
+            (g) => g.id == activeId,
+            orElse: () => groups.first,
+          );
+        }
+        final total = group?.totalBytes ?? 0;
+        final used = group?.usedBytes ?? 0;
+        final hasTrafficQuota = total > 0;
+        final ratio = hasTrafficQuota ? (used / total).clamp(0.0, 1.0) : 0.0;
+        final expire = group?.expireTimestamp;
+        final expireText = (expire != null && expire > 0)
+            ? _formatExpireDate(expire)
+            : null;
+        final subtitleText = hasTrafficQuota
+            ? '${_formatBytes(used)} / ${_formatBytes(total)}'
+            : (group != null
+                  ? '${group.servers.length} • ${group.name}'
+                  : s.noServersHint);
+
+        return Material(
+          color: cs.surfaceContainerLow,
+          borderRadius: MdShape.largeIncreasedRadius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _selectTab(2),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              decoration: BoxDecoration(
+                borderRadius: MdShape.largeIncreasedRadius,
+                border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.6),
                 ),
               ),
-              const SizedBox(width: MdSpacing.sm),
-              Expanded(
-                child: Column(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: cs.tertiaryContainer,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          Icons.data_usage_rounded,
+                          size: 18,
+                          color: cs.onTertiaryContainer,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              group?.name ?? s.profilesLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              subtitleText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (expireText != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: cs.surfaceContainerHigh,
+                            borderRadius: MdShape.fullRadius,
+                          ),
+                          child: Text(
+                            expireText,
+                            style: textTheme.labelSmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (hasTrafficQuota) ...[
+                    const SizedBox(height: 12),
+                    _isConnected
+                        ? AxisWavyLinearProgressIndicator(
+                            value: ratio,
+                            height: 10,
+                          )
+                        : ClipRRect(
+                            borderRadius: MdShape.fullRadius,
+                            child: LinearProgressIndicator(
+                              value: ratio,
+                              minHeight: 6,
+                              backgroundColor: cs.surfaceContainerHighest,
+                            ),
+                          ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    final statsRow = Row(
+      children: [
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerLow,
+              borderRadius: MdShape.largeIncreasedRadius,
+              border: Border.all(
+                color: cs.outlineVariant.withValues(alpha: 0.6),
+              ),
+            ),
+            child: ValueListenableBuilder<({int up, int down})>(
+              valueListenable: _trafficNotifier,
+              builder: (context, traffic, _) {
+                return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.swap_vert_rounded,
+                          size: 16,
+                          color: cs.primary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          switch (_currentLang) {
+                            'ru' => 'Трафик',
+                            'zh' => '流量',
+                            _ => 'Traffic',
+                          },
+                          style: textTheme.labelMedium?.copyWith(
+                            color: cs.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
                     Text(
-                      s.profilesLabel,
+                      _isConnected ? '↓ ${_formatSpeed(traffic.down)}' : '↓ —',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleSmall?.copyWith(
+                        fontFamily: _monoFontFamily,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _isConnected ? '↑ ${_formatSpeed(traffic.up)}' : '↑ —',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: textTheme.bodySmall?.copyWith(
+                        fontFamily: _monoFontFamily,
                         color: cs.onSurfaceVariant,
                       ),
                     ),
-                    Text(
-                      _subscriptionName.isNotEmpty
-                          ? _subscriptionName
-                          : s.noServersHint,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.emphasizedTitleMedium,
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+        const SizedBox(width: MdSpacing.xs + 4),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: cs.surfaceContainerLow,
+              borderRadius: MdShape.largeIncreasedRadius,
+              border: Border.all(
+                color: cs.outlineVariant.withValues(alpha: 0.6),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 16,
+                      color: cs.secondary,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _isConnected ? s.vpnActive : s.vpnInactive,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.labelMedium?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 22,
-                color: cs.onSurfaceVariant,
-              ),
-            ],
+                const SizedBox(height: 8),
+                ValueListenableBuilder<String>(
+                  valueListenable: _uptimeNotifier,
+                  builder: (context, uptime, _) {
+                    return Text(
+                      _isConnected ? uptime : '00:00',
+                      style: textTheme.titleSmall?.copyWith(
+                        fontFamily: _monoFontFamily,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  selectedPing != null ? '$selectedPing ms • VPN' : 'VPN',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
+      ],
     );
+
+    final connectButton = _isConnected && !_isConnecting
+        ? AxisConnectButton(
+            isConnected: true,
+            isBusy: false,
+            label: s.disconnect,
+            sublabel: '',
+            onPressed: _handleConnect,
+          )
+        : AxisConnectButton(
+            isConnected: _isConnected,
+            isBusy: _isConnecting,
+            label: _isConnecting
+                ? (_isConnected ? s.disconnecting : s.check)
+                : (_isConnected ? s.disconnect : s.connect),
+            sublabel: _isConnecting
+                ? s.switching
+                : (_selectedServer != null
+                      ? _displayServerNameFromRaw(_selectedServer!)
+                      : s.selectServer),
+            onPressed: _handleConnect,
+          );
+
+    if (isCompact) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 28, 16, 16),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - 44).clamp(0.0, double.infinity),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      heroCard,
+                      const SizedBox(height: MdSpacing.sm),
+                      serverCard,
+                      const SizedBox(height: MdSpacing.xs + 4),
+                      subscriptionCard,
+                      const SizedBox(height: MdSpacing.xs + 4),
+                      statsRow,
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: MdSpacing.md),
+                    child: connectButton,
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    }
 
     return Center(
       child: SingleChildScrollView(
@@ -2181,74 +1887,14 @@ class _MainNavigationState extends State<MainNavigation> {
           mainAxisSize: MainAxisSize.min,
           children: [
             heroCard,
-                const SizedBox(height: MdSpacing.sm),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    if (constraints.maxWidth < 520) {
-                      return Column(
-                        children: [
-                          serverCard,
-                          const SizedBox(height: MdSpacing.xs),
-                          profileCard,
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        Expanded(child: serverCard),
-                        const SizedBox(width: MdSpacing.xs + 4),
-                        Expanded(child: profileCard),
-                      ],
-                    );
-                  },
-                ),
-                AnimatedSize(
-                  duration: MdMotion.medium2,
-                  curve: MdMotion.expressiveDefaultSpatial,
-                  child:
-                      _coreService.currentMode == CoreService.modeProxy &&
-                          _isConnected
-                      ? Padding(
-                          padding: const EdgeInsets.only(top: MdSpacing.xs + 4),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: AxisInfoChip(
-                              label: 'SOCKS5/HTTP: 127.0.0.1:2080',
-                              containerColor: cs.tertiaryContainer,
-                              contentColor: cs.onTertiaryContainer,
-                            ),
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                const SizedBox(height: MdSpacing.md),
-                if (_isConnected && !_isConnecting)
-                  ValueListenableBuilder<String>(
-                    valueListenable: _uptimeNotifier,
-                    builder: (context, uptime, _) {
-                      return AxisConnectButton(
-                        isConnected: _isConnected,
-                        isBusy: _isConnecting,
-                        label: s.disconnect,
-                        sublabel: '$uptime • $modeLabel',
-                        onPressed: _handleConnect,
-                      );
-                    },
-                  )
-                else
-                  AxisConnectButton(
-                    isConnected: _isConnected,
-                    isBusy: _isConnecting,
-                    label: _isConnecting
-                        ? (_isConnected ? s.disconnecting : s.check)
-                        : (_isConnected ? s.disconnect : s.connect),
-                    sublabel: _isConnecting
-                        ? s.switching
-                        : (_selectedServer != null
-                              ? _displayServerNameFromRaw(_selectedServer!)
-                              : s.selectServer),
-                    onPressed: _handleConnect,
-                  ),
+            const SizedBox(height: MdSpacing.sm),
+            serverCard,
+            const SizedBox(height: MdSpacing.xs + 4),
+            subscriptionCard,
+            const SizedBox(height: MdSpacing.xs + 4),
+            statsRow,
+            const SizedBox(height: MdSpacing.md),
+            connectButton,
           ],
         ),
       ),
@@ -2377,7 +2023,6 @@ class _MainNavigationState extends State<MainNavigation> {
           _isConnected = false;
           _ipInfo = IpInfo(s.disconnected, null);
         });
-        await _updateTrayMenu();
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(s.connectFailed)),
@@ -2472,11 +2117,13 @@ class _MainNavigationState extends State<MainNavigation> {
                           : null,
                       icon: _isPingingAll ? null : Icons.network_ping_rounded,
                       label: s.pingAll,
+                      showLabel: false,
                       onPressed: _isPingingAll ? null : _pingAllServers,
                     ),
                     AxisConnectedButtonItem(
                       icon: _sortByPing ? Icons.sort : Icons.sort_by_alpha,
                       label: s.sortByPing,
+                      showLabel: false,
                       selected: _sortByPing,
                       onPressed: () =>
                           setState(() => _sortByPing = !_sortByPing),
@@ -2486,6 +2133,7 @@ class _MainNavigationState extends State<MainNavigation> {
                           ? Icons.star_rounded
                           : Icons.star_border_rounded,
                       label: s.showFavoritesOnly,
+                      showLabel: false,
                       selected: _showFavoritesOnly,
                       onPressed: () => setState(
                         () => _showFavoritesOnly = !_showFavoritesOnly,
@@ -2686,24 +2334,64 @@ class _MainNavigationState extends State<MainNavigation> {
                                   tooltip: s.editScript,
                                   onPressed: () => _showEditScriptDialog(group),
                                 ),
-                                IconButton(
-                                  icon: const Icon(Icons.sync_rounded),
-                                  tooltip: s.syncSubscription,
-                                  onPressed: () => _refreshSubscription(group),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.edit),
-                                  tooltip: s.renameSubscription,
-                                  onPressed: () =>
-                                      _showRenameSubscriptionDialog(group),
-                                ),
-                                IconButton(
-                                  icon: const Icon(
-                                    Icons.delete_outline_rounded,
+                                if (MediaQuery.sizeOf(context).width < 600)
+                                  PopupMenuButton<String>(
+                                    onSelected: (action) {
+                                      if (action == 'sync') {
+                                        _refreshSubscription(group);
+                                      } else if (action == 'rename') {
+                                        _showRenameSubscriptionDialog(group);
+                                      } else if (action == 'delete') {
+                                        _deleteSubscription(group);
+                                      }
+                                    },
+                                    itemBuilder: (_) => [
+                                      PopupMenuItem(
+                                        value: 'sync',
+                                        child: ListTile(
+                                          dense: true,
+                                          leading: const Icon(Icons.sync_rounded),
+                                          title: Text(s.syncSubscription),
+                                        ),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'rename',
+                                        child: ListTile(
+                                          dense: true,
+                                          leading: const Icon(Icons.edit),
+                                          title: Text(s.renameSubscription),
+                                        ),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'delete',
+                                        child: ListTile(
+                                          dense: true,
+                                          leading: const Icon(Icons.delete_outline_rounded),
+                                          title: Text(s.deleteSubscription),
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                else ...[
+                                  IconButton(
+                                    icon: const Icon(Icons.sync_rounded),
+                                    tooltip: s.syncSubscription,
+                                    onPressed: () => _refreshSubscription(group),
                                   ),
-                                  tooltip: s.deleteSubscription,
-                                  onPressed: () => _deleteSubscription(group),
-                                ),
+                                  IconButton(
+                                    icon: const Icon(Icons.edit),
+                                    tooltip: s.renameSubscription,
+                                    onPressed: () =>
+                                        _showRenameSubscriptionDialog(group),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                    ),
+                                    tooltip: s.deleteSubscription,
+                                    onPressed: () => _deleteSubscription(group),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -2740,8 +2428,257 @@ function main(config, profileName) {
       builder: (ctx) {
         final cs = Theme.of(ctx).colorScheme;
         final textTheme = Theme.of(ctx).textTheme;
+        final isCompact = MediaQuery.sizeOf(ctx).width < 600;
         return StatefulBuilder(
           builder: (dialogCtx, setDialogState) {
+            Future<void> testScript() async {
+              final err = await _coreService.validateExtensionScript(
+                scriptCtrl.text,
+                profileName: group.name,
+              );
+              if (!dialogCtx.mounted) return;
+              setDialogState(() {
+                if (err == null) {
+                  statusIsError = false;
+                  statusMsg = s.scriptTestOk;
+                } else {
+                  statusIsError = true;
+                  statusMsg = err;
+                }
+              });
+            }
+
+            Future<void> pasteScript() async {
+              final data = await Clipboard.getData(Clipboard.kTextPlain);
+              final text = data?.text ?? '';
+              if (text.isNotEmpty) {
+                setDialogState(() {
+                  scriptCtrl.text = text;
+                  statusMsg = null;
+                });
+              }
+            }
+
+            void resetScript() {
+              setDialogState(() {
+                scriptCtrl.text = _defaultExtensionScriptTemplate;
+                statusMsg = null;
+              });
+            }
+
+            Future<void> saveScript() async {
+              final text = scriptCtrl.text.trim();
+              final isDefault =
+                  text == _defaultExtensionScriptTemplate.trim();
+              if (enabled && text.isNotEmpty && !isDefault) {
+                final err = await _coreService.validateExtensionScript(
+                  text,
+                  profileName: group.name,
+                );
+                if (err != null) {
+                  if (!dialogCtx.mounted) return;
+                  setDialogState(() {
+                    statusIsError = true;
+                    statusMsg = err;
+                  });
+                  return;
+                }
+              }
+              setDialogState(() => isSaving = true);
+              await _coreService.setSubscriptionScript(
+                group.id,
+                isDefault ? '' : scriptCtrl.text,
+                enabled: enabled,
+              );
+              if (mounted) {
+                setState(() => _reloadServersData());
+              }
+              final isActive =
+                  (_coreService.activeSubscriptionId ?? '') == group.id ||
+                  _coreService.activeSubscriptionId == null;
+              if (_isConnected && isActive) {
+                await _coreService.stop();
+                await _coreService.initAndStart();
+                unawaited(_refreshPublicIp());
+              }
+              if (!ctx.mounted || !mounted) return;
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(s.scriptSaved)),
+              );
+            }
+
+            final hintBox = Container(
+              padding: const EdgeInsets.all(MdSpacing.sm),
+              decoration: BoxDecoration(
+                color: cs.secondaryContainer.withValues(alpha: 0.6),
+                borderRadius: MdShape.mediumRadius,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 18,
+                    color: cs.onSecondaryContainer,
+                  ),
+                  const SizedBox(width: MdSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      s.scriptHint,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: cs.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+
+            final editorField = TextField(
+              controller: scriptCtrl,
+              enabled: !isSaving,
+              expands: true,
+              maxLines: null,
+              minLines: null,
+              keyboardType: TextInputType.multiline,
+              textAlignVertical: TextAlignVertical.top,
+              style: TextStyle(
+                fontFamily: _monoFontFamily,
+                fontSize: 13,
+                height: 1.45,
+              ),
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: cs.surfaceContainerHigh,
+                contentPadding: const EdgeInsets.all(MdSpacing.sm),
+                border: OutlineInputBorder(
+                  borderRadius: MdShape.largeRadius,
+                  borderSide: BorderSide(color: cs.outlineVariant),
+                ),
+              ),
+            );
+
+            final statusBanner = statusMsg == null
+                ? const SizedBox.shrink()
+                : Container(
+                    margin: const EdgeInsets.only(top: MdSpacing.xs),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: MdSpacing.sm,
+                      vertical: MdSpacing.xs,
+                    ),
+                    decoration: BoxDecoration(
+                      color: statusIsError
+                          ? cs.errorContainer
+                          : cs.primaryContainer,
+                      borderRadius: MdShape.mediumRadius,
+                    ),
+                    child: Text(
+                      statusMsg!,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: statusIsError
+                            ? cs.onErrorContainer
+                            : cs.onPrimaryContainer,
+                      ),
+                    ),
+                  );
+
+            if (isCompact) {
+              return Dialog.fullscreen(
+                child: Scaffold(
+                  backgroundColor: cs.surface,
+                  appBar: AppBar(
+                    leading: IconButton(
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                    ),
+                    title: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.editScript,
+                          style: textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          group.name,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                    actions: [
+                      Switch(
+                        value: enabled,
+                        onChanged: isSaving
+                            ? null
+                            : (v) => setDialogState(() => enabled = v),
+                      ),
+                      const SizedBox(width: 4),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: FilledButton(
+                          onPressed: isSaving ? null : saveScript,
+                          child: isSaving
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(s.save),
+                        ),
+                      ),
+                    ],
+                  ),
+                  body: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          hintBox,
+                          const SizedBox(height: MdSpacing.sm),
+                          Expanded(child: editorField),
+                          statusBanner,
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              IconButton.filledTonal(
+                                tooltip: s.wizardPaste,
+                                icon: const Icon(Icons.content_paste_rounded),
+                                onPressed: isSaving ? null : pasteScript,
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton.filledTonal(
+                                tooltip: s.scriptReset,
+                                icon: const Icon(Icons.restart_alt_rounded),
+                                onPressed: isSaving ? null : resetScript,
+                              ),
+                              const Spacer(),
+                              FilledButton.tonalIcon(
+                                onPressed: isSaving ? null : testScript,
+                                icon: const Icon(
+                                  Icons.play_arrow_rounded,
+                                  size: 18,
+                                ),
+                                label: Text(s.scriptTest),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
             return AlertDialog(
               shape: RoundedRectangleBorder(
                 borderRadius: MdShape.extraLargeRadius,
@@ -2782,140 +2719,35 @@ function main(config, profileName) {
                   ),
                 ],
               ),
-              content: SizedBox(
-                width: 680,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(MdSpacing.sm),
-                      decoration: BoxDecoration(
-                        color: cs.secondaryContainer.withValues(alpha: 0.6),
-                        borderRadius: MdShape.mediumRadius,
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.info_outline_rounded,
-                            size: 18,
-                            color: cs.onSecondaryContainer,
-                          ),
-                          const SizedBox(width: MdSpacing.xs),
-                          Expanded(
-                            child: Text(
-                              s.scriptHint,
-                              style: textTheme.bodySmall?.copyWith(
-                                color: cs.onSecondaryContainer,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: MdSpacing.sm),
-                    SizedBox(
-                      height: 300,
-                      child: TextField(
-                        controller: scriptCtrl,
-                        enabled: !isSaving,
-                        expands: true,
-                        maxLines: null,
-                        minLines: null,
-                        textAlignVertical: TextAlignVertical.top,
-                        style: TextStyle(
-                          fontFamily: _monoFontFamily,
-                          fontSize: 13,
-                          height: 1.45,
-                        ),
-                        decoration: InputDecoration(
-                          filled: true,
-                          fillColor: cs.surfaceContainerHigh,
-                          contentPadding: const EdgeInsets.all(MdSpacing.sm),
-                          border: OutlineInputBorder(
-                            borderRadius: MdShape.largeRadius,
-                            borderSide: BorderSide(color: cs.outlineVariant),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (statusMsg != null) ...[
-                      const SizedBox(height: MdSpacing.xs),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: MdSpacing.sm,
-                          vertical: MdSpacing.xs,
-                        ),
-                        decoration: BoxDecoration(
-                          color: statusIsError
-                              ? cs.errorContainer
-                              : cs.primaryContainer,
-                          borderRadius: MdShape.mediumRadius,
-                        ),
-                        child: Text(
-                          statusMsg!,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: statusIsError
-                                ? cs.onErrorContainer
-                                : cs.onPrimaryContainer,
-                          ),
-                        ),
-                      ),
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: SizedBox(
+                  width: double.maxFinite,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      hintBox,
+                      const SizedBox(height: MdSpacing.sm),
+                      SizedBox(height: 300, child: editorField),
+                      statusBanner,
                     ],
-                  ],
+                  ),
                 ),
               ),
               actions: [
                 IconButton(
                   tooltip: s.wizardPaste,
                   icon: const Icon(Icons.content_paste_rounded),
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          final data = await Clipboard.getData(
-                            Clipboard.kTextPlain,
-                          );
-                          final text = data?.text ?? '';
-                          if (text.isNotEmpty) {
-                            setDialogState(() {
-                              scriptCtrl.text = text;
-                              statusMsg = null;
-                            });
-                          }
-                        },
+                  onPressed: isSaving ? null : pasteScript,
                 ),
                 IconButton(
                   tooltip: s.scriptReset,
                   icon: const Icon(Icons.restart_alt_rounded),
-                  onPressed: isSaving
-                      ? null
-                      : () => setDialogState(() {
-                            scriptCtrl.text = _defaultExtensionScriptTemplate;
-                            statusMsg = null;
-                          }),
+                  onPressed: isSaving ? null : resetScript,
                 ),
                 TextButton.icon(
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          final err = await _coreService.validateExtensionScript(
-                            scriptCtrl.text,
-                            profileName: group.name,
-                          );
-                          if (!dialogCtx.mounted) return;
-                          setDialogState(() {
-                            if (err == null) {
-                              statusIsError = false;
-                              statusMsg = s.scriptTestOk;
-                            } else {
-                              statusIsError = true;
-                              statusMsg = err;
-                            }
-                          });
-                        },
+                  onPressed: isSaving ? null : testScript,
                   icon: const Icon(Icons.play_arrow_rounded, size: 18),
                   label: Text(s.scriptTest),
                 ),
@@ -2925,51 +2757,7 @@ function main(config, profileName) {
                   child: Text(s.cancel),
                 ),
                 FilledButton(
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          final text = scriptCtrl.text.trim();
-                          final isDefault =
-                              text == _defaultExtensionScriptTemplate.trim();
-                          if (enabled && text.isNotEmpty && !isDefault) {
-                            final err =
-                                await _coreService.validateExtensionScript(
-                              text,
-                              profileName: group.name,
-                            );
-                            if (err != null) {
-                              if (!dialogCtx.mounted) return;
-                              setDialogState(() {
-                                statusIsError = true;
-                                statusMsg = err;
-                              });
-                              return;
-                            }
-                          }
-                          setDialogState(() => isSaving = true);
-                          await _coreService.setSubscriptionScript(
-                            group.id,
-                            isDefault ? '' : scriptCtrl.text,
-                            enabled: enabled,
-                          );
-                          if (mounted) {
-                            setState(() => _reloadServersData());
-                          }
-                          final isActive =
-                              (_coreService.activeSubscriptionId ?? '') ==
-                                  group.id ||
-                              _coreService.activeSubscriptionId == null;
-                          if (_isConnected && isActive) {
-                            await _coreService.stop();
-                            await _coreService.initAndStart();
-                            unawaited(_refreshPublicIp());
-                          }
-                          if (!ctx.mounted || !mounted) return;
-                          Navigator.pop(ctx);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(s.scriptSaved)),
-                          );
-                        },
+                  onPressed: isSaving ? null : saveScript,
                   child: isSaving
                       ? const SizedBox(
                           width: 16,
@@ -3070,7 +2858,6 @@ function main(config, profileName) {
                   _isConnected = false;
                   _ipInfo = IpInfo(s.disconnected, null);
                 });
-                await _updateTrayMenu();
                 if (!mounted) return;
                 ScaffoldMessenger.of(
                   context,
@@ -3172,35 +2959,38 @@ function main(config, profileName) {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(s.exportServer),
-        content: SizedBox(
-          width: 360,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: QrImageView(
+                    data: entry.link,
+                    version: QrVersions.auto,
+                    size: 220,
+                    backgroundColor: Colors.white,
+                  ),
                 ),
-                child: QrImageView(
-                  data: entry.link,
-                  version: QrVersions.auto,
-                  size: 220,
-                  backgroundColor: Colors.white,
+                const SizedBox(height: 16),
+                TextField(
+                  controller: TextEditingController(text: entry.link),
+                  readOnly: true,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    labelText: s.serverLink,
+                    border: const OutlineInputBorder(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: TextEditingController(text: entry.link),
-                readOnly: true,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  labelText: s.serverLink,
-                  border: const OutlineInputBorder(),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         actions: [
@@ -3230,15 +3020,18 @@ function main(config, profileName) {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(s.renameSubscription),
-        content: SizedBox(
-          width: 420,
-          child: TextField(
-            controller: nameCtrl,
-            decoration: InputDecoration(
-              labelText: s.name,
-              border: const OutlineInputBorder(),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: SizedBox(
+            width: double.maxFinite,
+            child: TextField(
+              controller: nameCtrl,
+              decoration: InputDecoration(
+                labelText: s.name,
+                border: const OutlineInputBorder(),
+              ),
+              autofocus: true,
             ),
-            autofocus: true,
           ),
         ),
         actions: [
@@ -3341,54 +3134,6 @@ function main(config, profileName) {
             final Uri url = Uri.parse('https://github.com/hrdcoreee/axis');
             if (!await launchUrl(url)) debugPrint("Error launch url");
           },
-        ),
-      ),
-      Card(
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(6),
-            bottom: Radius.circular(20),
-          ),
-        ),
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 6,
-          ),
-          leading: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: cs.secondaryContainer,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              Icons.system_update_rounded,
-              color: cs.onSecondaryContainer,
-            ),
-          ),
-          title: Text(
-            s.checkForUpdates,
-            style: const TextStyle(fontWeight: FontWeight.w500),
-          ),
-          subtitle: Text(
-            _isCheckingUpdates ? s.checkingUpdates : 'GitHub Releases',
-          ),
-          trailing: _isCheckingUpdates
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Icon(
-                  Icons.chevron_right_rounded,
-                  color: cs.onSurfaceVariant,
-                ),
-          onTap: _isCheckingUpdates
-              ? null
-              : () => _checkForUpdates(silent: false),
         ),
       ),
       const SizedBox(height: 28),
@@ -3501,122 +3246,6 @@ function main(config, profileName) {
   }
 
   List<Widget> _networkSettings(ColorScheme cs) => [
-    _sectionHeader(s.proxyMode, cs),
-    Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: RadioGroup<String>(
-        groupValue: _coreService.currentMode,
-        onChanged: (v) async {
-          if (v == null) return;
-          await _switchProxyMode(v);
-        },
-        child: Column(
-          children: [
-            RadioListTile<String>(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 4,
-              ),
-              title: Text(
-                s.sysProxy,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-              value: "Системный прокси",
-            ),
-            RadioListTile<String>(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 4,
-              ),
-              title: Text(
-                s.simpleProxy,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-              value: "Просто прокси",
-            ),
-            RadioListTile<String>(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 4,
-              ),
-              title: Text(
-                s.tunMode,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-              value: "TUN",
-            ),
-          ],
-        ),
-      ),
-    ),
-    const SizedBox(height: 16),
-    Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: FutureBuilder<bool>(
-        future: _coreService.isServiceInstalled(),
-        builder: (fbContext, snap) {
-          final installed = snap.data == true;
-          return ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 20,
-              vertical: 6,
-            ),
-            leading: Icon(
-              Icons.admin_panel_settings_outlined,
-              color: installed ? cs.primary : cs.onSurfaceVariant,
-            ),
-            title: Text(
-              s.serviceSectionTitle,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-            subtitle: Text(
-              snap.connectionState == ConnectionState.waiting && !snap.hasData
-                  ? s.serviceChecking
-                  : (installed ? s.serviceInstalled : s.serviceNotInstalled),
-            ),
-            trailing: installed
-                ? OutlinedButton.icon(
-                    onPressed: _isManagingService
-                        ? null
-                        : _uninstallServiceWithFeedback,
-                    icon: _isManagingService
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Icon(
-                            Icons.delete_outline_rounded,
-                            size: 18,
-                            color: cs.error,
-                          ),
-                    label: Text(
-                      s.serviceRemoveBtn,
-                      style: TextStyle(color: cs.error),
-                    ),
-                  )
-                : FilledButton.tonalIcon(
-                    onPressed: _isManagingService
-                        ? null
-                        : () async {
-                            final ok = await _installServiceWithDialog();
-                            if (!mounted) return;
-                            if (!ok) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(s.adminRightsFailed)),
-                              );
-                            }
-                          },
-                    icon: const Icon(Icons.download_rounded, size: 18),
-                    label: Text(s.serviceInstallBtn),
-                  ),
-          );
-        },
-      ),
-    ),
-    const SizedBox(height: 28),
     _sectionHeader(s.customDns, cs),
     Card(
       elevation: 0,
@@ -3764,32 +3393,6 @@ function main(config, profileName) {
           children: [
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              secondary: const Icon(Icons.rocket_launch_rounded),
-              title: Text(
-                s.autoStart,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-              value: widget.config['autoStart'] ?? false,
-              onChanged: (v) async {
-                await _coreService.setAutoStart(v);
-                _emitConfigChange({...widget.config, 'autoStart': v});
-              },
-            ),
-            const Divider(height: 1),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              secondary: const Icon(Icons.vertical_align_bottom_rounded),
-              title: Text(
-                s.startMinimized,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-              value: widget.config['startMinimized'] ?? false,
-              onChanged: (v) =>
-                  _emitConfigChange({...widget.config, 'startMinimized': v}),
-            ),
-            const Divider(height: 1),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
               secondary: const Icon(Icons.bolt_rounded),
               title: Text(
                 s.autoConnect,
@@ -3798,18 +3401,6 @@ function main(config, profileName) {
               value: widget.config['autoConnect'] ?? false,
               onChanged: (v) =>
                   _emitConfigChange({...widget.config, 'autoConnect': v}),
-            ),
-            const Divider(height: 1),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              secondary: const Icon(Icons.system_update_rounded),
-              title: Text(
-                s.autoCheckUpdates,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-              value: widget.config['autoCheckUpdates'] ?? true,
-              onChanged: (v) =>
-                  _emitConfigChange({...widget.config, 'autoCheckUpdates': v}),
             ),
           ],
         ),
@@ -3829,7 +3420,6 @@ function main(config, profileName) {
             'language': v,
             'isRussian': v == 'ru',
           });
-          _updateTrayMenu();
         },
         child: Column(
           children: [
@@ -3926,26 +3516,6 @@ function main(config, profileName) {
       ),
     ),
     const SizedBox(height: 28),
-    _sectionHeader(s.config, cs),
-    Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        child: SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.wallpaper_rounded),
-          title: Text(
-            s.useWallpaperAccent,
-            style: const TextStyle(fontWeight: FontWeight.w500),
-          ),
-          value: widget.config['useSystemAccent'] ?? false,
-          onChanged: (v) =>
-              _emitConfigChange({...widget.config, 'useSystemAccent': v}),
-        ),
-      ),
-    ),
-    const SizedBox(height: 28),
     _sectionHeader(s.appearance, cs),
     Card(
       elevation: 0,
@@ -4027,12 +3597,14 @@ function main(config, profileName) {
               s.appearance,
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
-            content: SizedBox(
-              width: 360,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: SizedBox(
+                width: double.maxFinite,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
                     height: 72,
                     decoration: BoxDecoration(
@@ -4080,6 +3652,7 @@ function main(config, profileName) {
                 ],
               ),
             ),
+            ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
@@ -4112,60 +3685,108 @@ function main(config, profileName) {
     );
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        title: Text(
-          s.routingRules,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        content: SizedBox(
-          width: 600,
-          height: 400,
-          child: TextField(
-            controller: controller,
-            maxLines: null,
-            expands: true,
-            decoration: InputDecoration(
-              hintText:
-                  '# Example:\n# DOMAIN-SUFFIX,google.com,DIRECT\n# DOMAIN-KEYWORD,github,Proxy\n# IP-CIDR,192.168.0.0/16,DIRECT',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              filled: true,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        final isCompact = MediaQuery.sizeOf(ctx).width < 600;
+        final rulesField = TextField(
+          controller: controller,
+          maxLines: null,
+          expands: true,
+          keyboardType: TextInputType.multiline,
+          textAlignVertical: TextAlignVertical.top,
+          decoration: InputDecoration(
+            hintText:
+                '# Example:\n# DOMAIN-SUFFIX,google.com,DIRECT\n# DOMAIN-KEYWORD,github,Proxy\n# IP-CIDR,192.168.0.0/16,DIRECT',
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
             ),
-            style: TextStyle(fontFamily: 'monospace', fontSize: 13),
+            filled: true,
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              s.cancel,
-              style: const TextStyle(fontWeight: FontWeight.w500),
+          style: TextStyle(fontFamily: _monoFontFamily, fontSize: 13),
+        );
+
+        void saveRules() {
+          final nextRules = controller.text;
+          _coreService.applySettings(
+            CoreSettings(
+              tunEnabled: widget.config['tunEnabled'] ?? false,
+              customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
+              dnsPrimary: _dnsPrimaryController.text.trim(),
+              dnsSecondary: _dnsSecondaryController.text.trim(),
+              routingRules: nextRules,
             ),
-          ),
-          FilledButton(
-            onPressed: () {
-              final nextRules = controller.text;
-              _coreService.applySettings(
-                CoreSettings(
-                  tunEnabled: widget.config['tunEnabled'] ?? false,
-                  customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
-                  dnsPrimary: _dnsPrimaryController.text.trim(),
-                  dnsSecondary: _dnsSecondaryController.text.trim(),
-                  routingRules: nextRules,
+          );
+          _emitConfigChange({...widget.config, 'routingRules': nextRules});
+          Navigator.pop(ctx);
+        }
+
+        if (isCompact) {
+          return Dialog.fullscreen(
+            child: Scaffold(
+              backgroundColor: cs.surface,
+              appBar: AppBar(
+                leading: IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => Navigator.pop(ctx),
                 ),
-              );
-              _emitConfigChange({...widget.config, 'routingRules': nextRules});
-              Navigator.pop(ctx);
-            },
-            child: Text(
-              s.saveRules,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+                title: Text(
+                  s.routingRules,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                actions: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: FilledButton(
+                      onPressed: saveRules,
+                      child: Text(s.saveRules),
+                    ),
+                  ),
+                ],
+              ),
+              body: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: rulesField,
+                ),
+              ),
+            ),
+          );
+        }
+
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+          title: Text(
+            s.routingRules,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: SizedBox(
+              width: double.maxFinite,
+              height: 400,
+              child: rulesField,
             ),
           ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(
+                s.cancel,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+            ),
+            FilledButton(
+              onPressed: saveRules,
+              child: Text(
+                s.saveRules,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
