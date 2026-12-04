@@ -5,7 +5,7 @@
 ![Home page](.github/assets/screenshot.png)
 <p align="center">
   <a href="https://github.com/swzxu/Axis/releases/latest">
-    <img src="https://raw.githubusercontent.com/swzxu/axis-branding/refs/heads/main/download.svg" alt="Download" width="240">
+    <img src=".github/assets/download.svg" alt="Download" width="240">
   </a>
 </p>
 
