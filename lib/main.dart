@@ -18,6 +18,8 @@ import 'theme/m3_theme.dart';
 import 'theme/m3_tokens.dart';
 import 'widgets/axis_expressive.dart';
 
+bool _cliStartMinimized = false;
+
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   // Портативный режим: если exe запущен с -portable, конфиги хранятся рядом
@@ -26,6 +28,10 @@ void main(List<String> args) async {
   if (args.any(AppPaths.isPortableArg)) {
     AppPaths.portable = true;
   }
+  _cliStartMinimized = args.any((a) {
+    final lower = a.trim().toLowerCase();
+    return lower == '-minimized' || lower == '--minimized';
+  });
   runApp(const AxisApp());
 }
 
@@ -48,6 +54,8 @@ class _AxisAppState extends State<AxisApp> {
   String _dnsPrimary = '1.1.1.1';
   String _dnsSecondary = '8.8.8.8';
   bool _autoStart = false;
+  bool _startMinimized = false;
+  bool _autoConnect = false;
   String _themeMode = 'system';
   bool _useSystemAccent = false;
 
@@ -101,6 +109,8 @@ class _AxisAppState extends State<AxisApp> {
           _dnsPrimary = data['dnsPrimary'] ?? '1.1.1.1';
           _dnsSecondary = data['dnsSecondary'] ?? '8.8.8.8';
           _autoStart = data['autoStart'] ?? false;
+          _startMinimized = data['startMinimized'] ?? false;
+          _autoConnect = data['autoConnect'] ?? false;
           _themeMode = data['themeMode'] ?? 'system';
           _useSystemAccent = data['useSystemAccent'] ?? false;
           _blurIpEnabled = data['blurIpEnabled'] ?? true;
@@ -171,6 +181,8 @@ class _AxisAppState extends State<AxisApp> {
         'dnsPrimary': _dnsPrimary,
         'dnsSecondary': _dnsSecondary,
         'autoStart': _autoStart,
+        'startMinimized': _startMinimized,
+        'autoConnect': _autoConnect,
         'themeMode': _themeMode,
         'useSystemAccent': _useSystemAccent,
         'blurIpEnabled': _blurIpEnabled,
@@ -258,6 +270,8 @@ class _AxisAppState extends State<AxisApp> {
           'dnsPrimary': _dnsPrimary,
           'dnsSecondary': _dnsSecondary,
           'autoStart': _autoStart,
+          'startMinimized': _startMinimized,
+          'autoConnect': _autoConnect,
           'themeMode': _themeMode,
           'useSystemAccent': _useSystemAccent,
           'blurIpEnabled': _blurIpEnabled,
@@ -283,6 +297,8 @@ class _AxisAppState extends State<AxisApp> {
             _dnsPrimary = newConfig['dnsPrimary'] ?? _dnsPrimary;
             _dnsSecondary = newConfig['dnsSecondary'] ?? _dnsSecondary;
             _autoStart = newConfig['autoStart'] ?? _autoStart;
+            _startMinimized = newConfig['startMinimized'] ?? _startMinimized;
+            _autoConnect = newConfig['autoConnect'] ?? _autoConnect;
             _themeMode = newConfig['themeMode'] ?? _themeMode;
             _useSystemAccent = newConfig['useSystemAccent'] ?? _useSystemAccent;
             _blurIpEnabled = newConfig['blurIpEnabled'] ?? _blurIpEnabled;
@@ -560,6 +576,18 @@ class _MainNavigationState extends State<MainNavigation> {
       await _initSystemTray();
     } catch (e) {
       debugPrint('System tray init failed: $e');
+    }
+    if (widget.config['startMinimized'] == true || _cliStartMinimized) {
+      await _hideWindowToTray();
+    }
+    if (widget.config['autoConnect'] == true && mounted && !_isConnected) {
+      final isTun = _coreService.currentMode == CoreService.modeTun;
+      final canAutoConnect = !isTun ||
+          await _coreService.isServiceAvailable() ||
+          await _coreService.isRunningAsAdmin();
+      if (canAutoConnect && mounted && !_isConnected) {
+        await _handleConnect();
+      }
     }
   }
 
@@ -2443,6 +2471,16 @@ class _MainNavigationState extends State<MainNavigation> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
+                                  icon: Icon(
+                                    Icons.code_rounded,
+                                    color: group.hasActiveScript
+                                        ? cs.primary
+                                        : null,
+                                  ),
+                                  tooltip: s.editScript,
+                                  onPressed: () => _showEditScriptDialog(group),
+                                ),
+                                IconButton(
                                   icon: const Icon(Icons.sync_rounded),
                                   tooltip: s.syncSubscription,
                                   onPressed: () => _refreshSubscription(group),
@@ -2472,6 +2510,276 @@ class _MainNavigationState extends State<MainNavigation> {
       );
     },
   );
+
+  static const String _defaultExtensionScriptTemplate = '''// Profile extension script (Clash Verge format)
+function main(config, profileName) {
+  if (!config) return config;
+
+  return config;
+}
+''';
+
+  Future<void> _showEditScriptDialog(SubscriptionGroup group) async {
+    final initialScript = group.extensionScript.trim().isEmpty
+        ? _defaultExtensionScriptTemplate
+        : group.extensionScript;
+    final scriptCtrl = TextEditingController(text: initialScript);
+    bool enabled = group.extensionScriptEnabled;
+    String? statusMsg;
+    bool statusIsError = false;
+    bool isSaving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        final textTheme = Theme.of(ctx).textTheme;
+        return StatefulBuilder(
+          builder: (dialogCtx, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: MdShape.extraLargeRadius,
+              ),
+              title: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: cs.primaryContainer,
+                      borderRadius: MdShape.mediumRadius,
+                    ),
+                    child: Icon(Icons.code_rounded, color: cs.primary),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          s.editScript,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        Text(
+                          group.name,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Switch(
+                    value: enabled,
+                    onChanged: isSaving
+                        ? null
+                        : (v) => setDialogState(() => enabled = v),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: 680,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(MdSpacing.sm),
+                      decoration: BoxDecoration(
+                        color: cs.secondaryContainer.withValues(alpha: 0.6),
+                        borderRadius: MdShape.mediumRadius,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline_rounded,
+                            size: 18,
+                            color: cs.onSecondaryContainer,
+                          ),
+                          const SizedBox(width: MdSpacing.xs),
+                          Expanded(
+                            child: Text(
+                              s.scriptHint,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: cs.onSecondaryContainer,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: MdSpacing.sm),
+                    SizedBox(
+                      height: 300,
+                      child: TextField(
+                        controller: scriptCtrl,
+                        enabled: !isSaving,
+                        expands: true,
+                        maxLines: null,
+                        minLines: null,
+                        textAlignVertical: TextAlignVertical.top,
+                        style: TextStyle(
+                          fontFamily: _monoFontFamily,
+                          fontSize: 13,
+                          height: 1.45,
+                        ),
+                        decoration: InputDecoration(
+                          filled: true,
+                          fillColor: cs.surfaceContainerHigh,
+                          contentPadding: const EdgeInsets.all(MdSpacing.sm),
+                          border: OutlineInputBorder(
+                            borderRadius: MdShape.largeRadius,
+                            borderSide: BorderSide(color: cs.outlineVariant),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (statusMsg != null) ...[
+                      const SizedBox(height: MdSpacing.xs),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: MdSpacing.sm,
+                          vertical: MdSpacing.xs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: statusIsError
+                              ? cs.errorContainer
+                              : cs.primaryContainer,
+                          borderRadius: MdShape.mediumRadius,
+                        ),
+                        child: Text(
+                          statusMsg!,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: statusIsError
+                                ? cs.onErrorContainer
+                                : cs.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                IconButton(
+                  tooltip: s.wizardPaste,
+                  icon: const Icon(Icons.content_paste_rounded),
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          final data = await Clipboard.getData(
+                            Clipboard.kTextPlain,
+                          );
+                          final text = data?.text ?? '';
+                          if (text.isNotEmpty) {
+                            setDialogState(() {
+                              scriptCtrl.text = text;
+                              statusMsg = null;
+                            });
+                          }
+                        },
+                ),
+                IconButton(
+                  tooltip: s.scriptReset,
+                  icon: const Icon(Icons.restart_alt_rounded),
+                  onPressed: isSaving
+                      ? null
+                      : () => setDialogState(() {
+                            scriptCtrl.text = _defaultExtensionScriptTemplate;
+                            statusMsg = null;
+                          }),
+                ),
+                TextButton.icon(
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          final err = await _coreService.validateExtensionScript(
+                            scriptCtrl.text,
+                            profileName: group.name,
+                          );
+                          if (!dialogCtx.mounted) return;
+                          setDialogState(() {
+                            if (err == null) {
+                              statusIsError = false;
+                              statusMsg = s.scriptTestOk;
+                            } else {
+                              statusIsError = true;
+                              statusMsg = err;
+                            }
+                          });
+                        },
+                  icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                  label: Text(s.scriptTest),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                  child: Text(s.cancel),
+                ),
+                FilledButton(
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          final text = scriptCtrl.text.trim();
+                          final isDefault =
+                              text == _defaultExtensionScriptTemplate.trim();
+                          if (enabled && text.isNotEmpty && !isDefault) {
+                            final err =
+                                await _coreService.validateExtensionScript(
+                              text,
+                              profileName: group.name,
+                            );
+                            if (err != null) {
+                              if (!dialogCtx.mounted) return;
+                              setDialogState(() {
+                                statusIsError = true;
+                                statusMsg = err;
+                              });
+                              return;
+                            }
+                          }
+                          setDialogState(() => isSaving = true);
+                          await _coreService.setSubscriptionScript(
+                            group.id,
+                            isDefault ? '' : scriptCtrl.text,
+                            enabled: enabled,
+                          );
+                          if (mounted) {
+                            setState(() => _reloadServersData());
+                          }
+                          final isActive =
+                              (_coreService.activeSubscriptionId ?? '') ==
+                                  group.id ||
+                              _coreService.activeSubscriptionId == null;
+                          if (_isConnected && isActive) {
+                            await _coreService.stop();
+                            await _coreService.initAndStart();
+                            unawaited(_refreshPublicIp());
+                          }
+                          if (!ctx.mounted || !mounted) return;
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(s.scriptSaved)),
+                          );
+                        },
+                  child: isSaving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(s.save),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    scriptCtrl.dispose();
+  }
 
   Widget _proxyTile(
     ServerEntry entry,
@@ -3187,19 +3495,47 @@ class _MainNavigationState extends State<MainNavigation> {
       elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.rocket_launch_rounded),
-          title: Text(
-            s.autoStart,
-            style: const TextStyle(fontWeight: FontWeight.w500),
-          ),
-          value: widget.config['autoStart'] ?? false,
-          onChanged: (v) async {
-            await _coreService.setAutoStart(v);
-            _emitConfigChange({...widget.config, 'autoStart': v});
-          },
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        child: Column(
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.rocket_launch_rounded),
+              title: Text(
+                s.autoStart,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: widget.config['autoStart'] ?? false,
+              onChanged: (v) async {
+                await _coreService.setAutoStart(v);
+                _emitConfigChange({...widget.config, 'autoStart': v});
+              },
+            ),
+            const Divider(height: 1),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.vertical_align_bottom_rounded),
+              title: Text(
+                s.startMinimized,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: widget.config['startMinimized'] ?? false,
+              onChanged: (v) =>
+                  _emitConfigChange({...widget.config, 'startMinimized': v}),
+            ),
+            const Divider(height: 1),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.bolt_rounded),
+              title: Text(
+                s.autoConnect,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: widget.config['autoConnect'] ?? false,
+              onChanged: (v) =>
+                  _emitConfigChange({...widget.config, 'autoConnect': v}),
+            ),
+          ],
         ),
       ),
     ),

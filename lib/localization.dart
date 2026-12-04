@@ -11,6 +11,8 @@ class AxisStrings {
   final String serviceCheckingBinary, serviceRequestingUac, serviceStarting, serviceReady, serviceInstalling, serviceInstallTitle;
   final String serviceTunTitle, serviceTunDesc, serviceSectionTitle, serviceInstalled, serviceNotInstalled, serviceChecking, serviceInstallBtn, serviceRemoveBtn, serviceRemoved, serviceRemoveFailed;
   final String wizardAccentTitle, wizardSubTitle, wizardSubSubtitle, wizardSkip, wizardPaste, wizardImportAndFinish;
+  final String editScript, scriptHint, scriptEnabled, scriptTest, scriptTestOk, scriptReset, scriptSaved;
+  final String startMinimized, autoConnect;
   final String favorites, showFavoritesOnly;
   final String routingRules, routingRulesDesc, editRules, saveRules, clear;
   final String networkSettings, appSettings, interfaceSettings, openSection, back;
@@ -43,6 +45,8 @@ class AxisStrings {
     required this.serviceCheckingBinary, required this.serviceRequestingUac, required this.serviceStarting, required this.serviceReady, required this.serviceInstalling, required this.serviceInstallTitle,
     required this.serviceTunTitle, required this.serviceTunDesc, required this.serviceSectionTitle, required this.serviceInstalled, required this.serviceNotInstalled, required this.serviceChecking, required this.serviceInstallBtn, required this.serviceRemoveBtn, required this.serviceRemoved, required this.serviceRemoveFailed,
     required this.wizardAccentTitle, required this.wizardSubTitle, required this.wizardSubSubtitle, required this.wizardSkip, required this.wizardPaste, required this.wizardImportAndFinish,
+    required this.editScript, required this.scriptHint, required this.scriptEnabled, required this.scriptTest, required this.scriptTestOk, required this.scriptReset, required this.scriptSaved,
+    required this.startMinimized, required this.autoConnect,
     required this.favorites, required this.showFavoritesOnly,
     required this.routingRules, required this.routingRulesDesc, required this.editRules, required this.saveRules, required this.clear,
     required this.networkSettings, required this.appSettings, required this.interfaceSettings, required this.openSection, required this.back,
@@ -81,6 +85,10 @@ class AxisStrings {
     serviceTunDesc: 'TUN mode requires installing the "AxisService" Windows background service. This asks for administrator rights (UAC) once so TUN can run without repeated prompts.\n\nYou can remove the service anytime in Settings → Network.',
     serviceSectionTitle: 'AxisService (TUN)', serviceInstalled: 'Installed', serviceNotInstalled: 'Not installed', serviceChecking: 'Checking...', serviceInstallBtn: 'Install', serviceRemoveBtn: 'Remove', serviceRemoved: 'AxisService removed', serviceRemoveFailed: 'Failed to remove service',
     wizardAccentTitle: 'Accent color', wizardSubTitle: 'Add a subscription', wizardSubSubtitle: 'Paste your Mihomo / Clash / V2Ray link to import servers right away, or skip for later.', wizardSkip: 'Skip', wizardPaste: 'Paste', wizardImportAndFinish: 'Import & Start',
+    editScript: 'Extension Script',
+    scriptHint: 'Applied only to this profile after merging its configuration. App-controlled fields (mixed-port, external-controller, tun) always keep app settings.',
+    scriptEnabled: 'Enable script', scriptTest: 'Test', scriptTestOk: 'Script OK', scriptReset: 'Reset', scriptSaved: 'Extension script saved',
+    startMinimized: 'Start minimized to tray', autoConnect: 'Auto-connect proxy on launch',
     favorites: 'Favorites', showFavoritesOnly: 'Show favorites only',
     routingRules: 'Routing Rules', routingRulesDesc: 'Mihomo format rules (experimental)', editRules: 'Edit Rules', saveRules: 'Save', clear: 'Clear',
     networkSettings: 'Network', appSettings: 'Application', interfaceSettings: 'Interface', openSection: 'Open', back: 'Back',
@@ -123,6 +131,10 @@ class AxisStrings {
     serviceTunDesc: 'Для работы TUN-режима будет установлена фоновая служба Windows «AxisService». Это потребует однократного подтверждения прав администратора (UAC), чтобы в дальнейшем TUN включался без запросов.\n\nУдалить службу можно в любое время в Настройках → Сеть.',
     serviceSectionTitle: 'Служба AxisService (TUN)', serviceInstalled: 'Установлена', serviceNotInstalled: 'Не установлена', serviceChecking: 'Проверка...', serviceInstallBtn: 'Установить', serviceRemoveBtn: 'Удалить', serviceRemoved: 'Служба AxisService удалена', serviceRemoveFailed: 'Не удалось удалить службу',
     wizardAccentTitle: 'Акцентный цвет', wizardSubTitle: 'Добавьте подписку', wizardSubSubtitle: 'Вставьте ссылку Mihomo / Clash / V2Ray, чтобы сразу загрузить серверы, или пропустите этот шаг.', wizardSkip: 'Пропустить', wizardPaste: 'Вставить', wizardImportAndFinish: 'Импорт и старт',
+    editScript: 'Скрипт расширения',
+    scriptHint: 'Применяется только к этому профилю после объединения его конфигурации. Поля, управляемые приложением (mixed-port, external-controller, tun), всегда используют настройки Axis.',
+    scriptEnabled: 'Включить скрипт', scriptTest: 'Проверить', scriptTestOk: 'Скрипт корректен', scriptReset: 'Сбросить', scriptSaved: 'Скрипт расширения сохранён',
+    startMinimized: 'Запускать свёрнутым в трей', autoConnect: 'Автоподключение прокси при старте',
     favorites: 'Избранные', showFavoritesOnly: 'Только избранные',
     routingRules: 'Правила маршрутизации', routingRulesDesc: 'Правила в формате Mihomo (Экспериментально)', editRules: 'Редактировать', saveRules: 'Сохранить', clear: 'Очистить',
     networkSettings: 'Сеть', appSettings: 'Приложение', interfaceSettings: 'Интерфейс', openSection: 'Открыть', back: 'Назад',
@@ -164,6 +176,10 @@ class AxisStrings {
     serviceTunDesc: 'TUN 模式需要安装 Windows 后台服务“AxisService”。这将请求一次管理员权限 (UAC)，以便之后无需重复确认即可启用 TUN。\n\n您随时可以在“设置 → 网络”中卸载该服务。',
     serviceSectionTitle: 'AxisService 服务 (TUN)', serviceInstalled: '已安装', serviceNotInstalled: '未安装', serviceChecking: '检查中...', serviceInstallBtn: '安装', serviceRemoveBtn: '卸载', serviceRemoved: 'AxisService 已卸载', serviceRemoveFailed: '卸载服务失败',
     wizardAccentTitle: '强调色', wizardSubTitle: '添加订阅', wizardSubSubtitle: '粘贴 Mihomo / Clash / V2Ray 订阅链接即可立即导入节点，或先跳过稍后添加。', wizardSkip: '跳过', wizardPaste: '粘贴', wizardImportAndFinish: '导入并开始',
+    editScript: '扩展脚本',
+    scriptHint: '仅在合并此配置后应用于该配置。由应用控制的字段（mixed-port、external-controller、tun）始终使用应用设置。',
+    scriptEnabled: '启用脚本', scriptTest: '测试', scriptTestOk: '脚本校验通过', scriptReset: '重置', scriptSaved: '扩展脚本已保存',
+    startMinimized: '启动时最小化到托盘', autoConnect: '启动时自动连接代理',
     favorites: '收藏', showFavoritesOnly: '仅显示收藏',
     routingRules: '路由规则', routingRulesDesc: 'Mihomo 格式规则（实验性）', editRules: '编辑规则', saveRules: '保存', clear: '清除',
     networkSettings: '网络', appSettings: '应用', interfaceSettings: '界面', openSection: '打开', back: '返回',

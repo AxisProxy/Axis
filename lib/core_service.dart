@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:http/http.dart' as http;
 import 'package:yaml/yaml.dart';
+import 'package:flutter_js/flutter_js.dart';
 import 'app_paths.dart';
 import 'windows_service_client.dart';
 
@@ -52,13 +53,20 @@ class SubscriptionGroup {
   final String name;
   final String url;
   final List<ServerEntry> servers;
+  final String extensionScript;
+  final bool extensionScriptEnabled;
 
   const SubscriptionGroup({
     required this.id,
     required this.name,
     required this.url,
     required this.servers,
+    this.extensionScript = '',
+    this.extensionScriptEnabled = true,
   });
+
+  bool get hasActiveScript =>
+      extensionScriptEnabled && extensionScript.trim().isNotEmpty;
 }
 
 class MihomoSelectorGroup {
@@ -433,9 +441,279 @@ tun:
     - any:53
 ''' : ''}
 ''';
-    await configFile.writeAsString(configContent);
+    String finalConfig = configContent;
+    final activeProfile = _findActiveSubscription();
+    if (activeProfile != null) {
+      final script = (activeProfile['extensionScript'] ?? '').toString();
+      final scriptEnabled = activeProfile['extensionScriptEnabled'] != false;
+      if (scriptEnabled && script.trim().isNotEmpty) {
+        final applied = _applyScriptToConfigYaml(
+          yamlText: configContent,
+          script: script,
+          profileName: (activeProfile['name'] ?? 'Profile').toString(),
+          useTun: useTun,
+        );
+        if (applied != null) {
+          finalConfig = applied;
+        }
+      }
+    }
+
+    await configFile.writeAsString(finalConfig);
     debugPrint("Конфиг Mihomo создан в ${configFile.path}");
     return true;
+  }
+
+  Map<String, dynamic>? _findActiveSubscription() {
+    if (_subscriptions.isEmpty) return null;
+    if (_activeSubscriptionId != null && _activeSubscriptionId!.isNotEmpty) {
+      for (final sub in _subscriptions) {
+        if ((sub['id'] ?? '').toString() == _activeSubscriptionId) {
+          return sub;
+        }
+      }
+    }
+    return _subscriptions.first;
+  }
+
+  dynamic _yamlToJsonValue(dynamic node) {
+    if (node is YamlMap) {
+      final out = <String, dynamic>{};
+      for (final entry in node.entries) {
+        out[entry.key.toString()] = _yamlToJsonValue(entry.value);
+      }
+      return out;
+    }
+    if (node is YamlList) {
+      return node.map(_yamlToJsonValue).toList();
+    }
+    if (node is Map) {
+      return node.map((k, v) => MapEntry(k.toString(), _yamlToJsonValue(v)));
+    }
+    if (node is List) {
+      return node.map(_yamlToJsonValue).toList();
+    }
+    return node;
+  }
+
+  ({Map<String, dynamic>? config, String? error}) _runExtensionScript({
+    required Map<String, dynamic> inputConfig,
+    required String script,
+    required String profileName,
+  }) {
+    JavascriptRuntime? runtime;
+    try {
+      runtime = getJavascriptRuntime();
+      final encodedConfig = jsonEncode(inputConfig);
+      final encodedName = jsonEncode(profileName);
+      final wrapper = '''
+$script
+if (typeof main !== 'function') {
+  throw new Error('Function main(config, profileName) is not defined');
+}
+var __axisCfg = $encodedConfig;
+var __axisRes = main(__axisCfg, $encodedName);
+if (!__axisRes || typeof __axisRes !== 'object' || Array.isArray(__axisRes)) {
+  throw new Error('main(config, profileName) must return a config object');
+}
+JSON.stringify(__axisRes);
+''';
+      final evalResult = runtime.evaluate(wrapper);
+      if (evalResult.isError) {
+        return (config: null, error: evalResult.stringResult);
+      }
+      final rawJson = evalResult.stringResult.trim();
+      final decoded = jsonDecode(rawJson);
+      if (decoded is Map<String, dynamic>) {
+        return (config: decoded, error: null);
+      }
+      if (decoded is Map) {
+        return (
+          config: decoded.map((k, v) => MapEntry(k.toString(), v)),
+          error: null,
+        );
+      }
+      return (config: null, error: 'Script did not return an object');
+    } catch (e) {
+      return (config: null, error: e.toString());
+    } finally {
+      runtime?.dispose();
+    }
+  }
+
+  String? _applyScriptToConfigYaml({
+    required String yamlText,
+    required String script,
+    required String profileName,
+    required bool useTun,
+  }) {
+    try {
+      final doc = loadYaml(yamlText);
+      final inputMap = _yamlToJsonValue(doc);
+      if (inputMap is! Map<String, dynamic>) return null;
+
+      final res = _runExtensionScript(
+        inputConfig: inputMap,
+        script: script,
+        profileName: profileName,
+      );
+      if (res.config == null) {
+        debugPrint('Ошибка скрипта расширения ($profileName): ${res.error}');
+        return null;
+      }
+
+      final out = Map<String, dynamic>.from(res.config!);
+      // Поля, управляемые настройками приложения, всегда сохраняют свои значения.
+      out['mixed-port'] = 2080;
+      out['external-controller'] = '127.0.0.1:9090';
+      if (useTun) {
+        out['tun'] = {
+          'enable': true,
+          'stack': 'system',
+          'auto-route': true,
+          'auto-detect-interface': true,
+          'dns-hijack': ['any:53'],
+        };
+      }
+      return _jsonMapToYaml(out);
+    } catch (e) {
+      debugPrint('Ошибка применения скрипта расширения: $e');
+      return null;
+    }
+  }
+
+  String _jsonMapToYaml(Map<String, dynamic> map, {int indent = 0}) {
+    final buf = StringBuffer();
+    final pad = '  ' * indent;
+    for (final entry in map.entries) {
+      final key = _yamlKey(entry.key);
+      final val = entry.value;
+      if (val is Map) {
+        final typed = val.map((k, v) => MapEntry(k.toString(), v));
+        if (typed.isEmpty) {
+          buf.writeln('$pad$key: {}');
+        } else {
+          buf.writeln('$pad$key:');
+          buf.write(_jsonMapToYaml(typed, indent: indent + 1));
+        }
+      } else if (val is List) {
+        if (val.isEmpty) {
+          buf.writeln('$pad$key: []');
+        } else {
+          buf.writeln('$pad$key:');
+          buf.write(_jsonListToYaml(val, indent: indent + 1));
+        }
+      } else {
+        buf.writeln('$pad$key: ${_yamlScalar(val)}');
+      }
+    }
+    return buf.toString();
+  }
+
+  String _jsonListToYaml(List<dynamic> list, {int indent = 0}) {
+    final buf = StringBuffer();
+    final pad = '  ' * indent;
+    for (final item in list) {
+      if (item is Map) {
+        final typed = item.map((k, v) => MapEntry(k.toString(), v));
+        if (typed.isEmpty) {
+          buf.writeln('$pad- {}');
+        } else {
+          final entries = typed.entries.toList();
+          final first = entries.first;
+          final firstKey = _yamlKey(first.key);
+          if (first.value is Map || first.value is List) {
+            buf.writeln('$pad- $firstKey:');
+            if (first.value is Map) {
+              buf.write(
+                _jsonMapToYaml(
+                  (first.value as Map).map((k, v) => MapEntry(k.toString(), v)),
+                  indent: indent + 2,
+                ),
+              );
+            } else {
+              buf.write(
+                _jsonListToYaml(first.value as List, indent: indent + 2),
+              );
+            }
+          } else {
+            buf.writeln('$pad- $firstKey: ${_yamlScalar(first.value)}');
+          }
+          if (entries.length > 1) {
+            final rest = Map<String, dynamic>.fromEntries(entries.skip(1));
+            buf.write(_jsonMapToYaml(rest, indent: indent + 1));
+          }
+        }
+      } else if (item is List) {
+        if (item.isEmpty) {
+          buf.writeln('$pad- []');
+        } else {
+          buf.writeln('$pad-');
+          buf.write(_jsonListToYaml(item, indent: indent + 1));
+        }
+      } else {
+        buf.writeln('$pad- ${_yamlScalar(item)}');
+      }
+    }
+    return buf.toString();
+  }
+
+  String _yamlKey(String key) {
+    if (RegExp(r'^[A-Za-z0-9_.\-]+$').hasMatch(key)) return key;
+    return '"${_escapeYaml(key)}"';
+  }
+
+  String _yamlScalar(dynamic val) {
+    if (val == null) return 'null';
+    if (val is bool || val is num) return val.toString();
+    final str = val.toString();
+    return '"${_escapeYaml(str)}"';
+  }
+
+  Future<String?> validateExtensionScript(
+    String script, {
+    String profileName = 'Profile',
+  }) async {
+    if (script.trim().isEmpty) return null;
+    await _loadSubscriptions();
+    final active = _findActiveSubscription();
+    Map<String, dynamic> sample = {
+      'dns': <String, dynamic>{'enable': true},
+      'proxies': <dynamic>[],
+      'proxy-groups': <dynamic>[],
+      'rules': <dynamic>['MATCH,DIRECT'],
+    };
+    if (active != null && (active['rawYaml'] ?? '').toString().isNotEmpty) {
+      try {
+        final doc = loadYaml(active['rawYaml'].toString());
+        final parsed = _yamlToJsonValue(doc);
+        if (parsed is Map<String, dynamic>) {
+          sample = parsed;
+        }
+      } catch (_) {}
+    }
+    final res = _runExtensionScript(
+      inputConfig: sample,
+      script: script,
+      profileName: profileName,
+    );
+    return res.error;
+  }
+
+  Future<void> setSubscriptionScript(
+    String subscriptionId,
+    String script, {
+    bool enabled = true,
+  }) async {
+    await _loadSubscriptions();
+    for (final sub in _subscriptions) {
+      if ((sub['id'] ?? '').toString() == subscriptionId) {
+        sub['extensionScript'] = script;
+        sub['extensionScriptEnabled'] = enabled;
+        await _saveSubscriptions();
+        return;
+      }
+    }
   }
 
   List<String> _parseCustomRoutingRules(String raw) {
@@ -881,6 +1159,8 @@ $items''';
         name: (sub['name'] ?? 'Subscription').toString(),
         url: (sub['url'] ?? '').toString(),
         servers: servers,
+        extensionScript: (sub['extensionScript'] ?? '').toString(),
+        extensionScriptEnabled: sub['extensionScriptEnabled'] != false,
       );
     }).toList();
   }
