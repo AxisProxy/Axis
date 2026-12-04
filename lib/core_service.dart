@@ -1483,7 +1483,23 @@ $items''';
       }
       return const IpInfo('...', null);
     } catch (_) {
-      return const IpInfo('0.0.0.0', null);
+      return const IpInfo('...', null);
+    }
+  }
+
+  Future<IpInfo?> _fetchSingleIpApi(HttpClient client, Uri api) async {
+    try {
+      final req = await client.getUrl(api).timeout(const Duration(seconds: 4));
+      req.headers.set(HttpHeaders.userAgentHeader, 'Axis/2.0');
+      final res = await req.close().timeout(const Duration(seconds: 4));
+      if (res.statusCode != 200) {
+        await res.drain<void>().catchError((_) {});
+        return null;
+      }
+      final body = (await utf8.decoder.bind(res).join()).trim();
+      return _parseIpFromApiBody(body);
+    } catch (_) {
+      return null;
     }
   }
 
@@ -1492,26 +1508,39 @@ $items''';
     try {
       client.findProxy = (uri) => "PROXY 127.0.0.1:2080";
       client.connectionTimeout = const Duration(seconds: 4);
-      final apis = <Uri>[
-        Uri.parse('https://api.ipify.org?format=json'),
-        Uri.parse('https://api.myip.com'),
+      final geoApis = <Uri>[
         Uri.parse('https://ipwho.is/'),
+        Uri.parse('https://api.myip.com'),
+        Uri.parse('https://ipapi.co/json/'),
+        Uri.parse('https://api.ip.sb/geoip'),
       ];
-      for (final api in apis) {
-        try {
-          final req = await client.getUrl(api).timeout(const Duration(seconds: 4));
-          final res = await req.close().timeout(const Duration(seconds: 5));
-          if (res.statusCode != 200) {
-            continue;
+
+      final completer = Completer<IpInfo?>();
+      var pending = geoApis.length;
+      for (final api in geoApis) {
+        _fetchSingleIpApi(client, api).then((info) {
+          if (info != null && !completer.isCompleted) {
+            completer.complete(info);
+            return;
           }
-          final body = (await utf8.decoder.bind(res).join()).trim();
-          final parsed = _parseIpFromApiBody(body);
-          if (parsed != null) {
-            return parsed;
+          pending--;
+          if (pending == 0 && !completer.isCompleted) {
+            completer.complete(null);
           }
-        } catch (_) {}
+        });
       }
-      return null;
+
+      final geoResult = await completer.future.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () => null,
+      );
+      if (geoResult != null) return geoResult;
+
+      // Fallback на быстрый IP-only сервис, если geo-провайдеры ограничили запросы.
+      return await _fetchSingleIpApi(
+        client,
+        Uri.parse('https://api.ipify.org?format=json'),
+      );
     } catch (_) {
       return null;
     } finally {
@@ -1521,13 +1550,13 @@ $items''';
 
   Future<IpInfo?> _fetchIpInfoDirect() async {
     final apis = <Uri>[
-      Uri.parse('https://api.ipify.org?format=json'),
-      Uri.parse('https://api.myip.com'),
       Uri.parse('https://ipwho.is/'),
+      Uri.parse('https://api.myip.com'),
+      Uri.parse('https://api.ipify.org?format=json'),
     ];
     for (final api in apis) {
       try {
-        final res = await http.get(api).timeout(const Duration(seconds: 6));
+        final res = await http.get(api).timeout(const Duration(seconds: 5));
         if (res.statusCode != 200) {
           continue;
         }
@@ -1535,8 +1564,7 @@ $items''';
         if (parsed != null) {
           return parsed;
         }
-      } catch (_) {
-      }
+      } catch (_) {}
     }
     return null;
   }
@@ -1551,23 +1579,28 @@ $items''';
       final decoded = jsonDecode(trimmed);
       if (decoded is Map<String, dynamic>) {
         final ip = (decoded['ip'] ?? decoded['query'] ?? '').toString().trim();
-        final country = (decoded['country'] ?? decoded['country_code'] ?? decoded['country_name'] ?? '').toString().trim();
-        if (ip.isEmpty) {
+        if (ip.isEmpty || ip == '0.0.0.0' || ip == 'null') {
           return null;
         }
-        // convert country name to code if needed
+        final country = (decoded['cc'] ??
+                decoded['country_code'] ??
+                decoded['countryCode'] ??
+                decoded['country'] ??
+                decoded['country_name'] ??
+                '')
+            .toString()
+            .trim();
         String? code;
         if (country.isNotEmpty && country != 'null') {
-          if (country.length == 2 && country.toUpperCase() == country) {
-            code = country;
+          if (country.length == 2 && RegExp(r'^[A-Za-z]{2}$').hasMatch(country)) {
+            code = country.toUpperCase();
           } else {
             code = _countryNameToCode(country);
           }
         }
         return IpInfo(ip, code);
       }
-    } catch (_) {
-    }
+    } catch (_) {}
 
     final rawIp = trimmed.replaceAll('"', '');
     final isIpLike = RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(rawIp);

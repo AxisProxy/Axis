@@ -435,6 +435,8 @@ class _MainNavigationState extends State<MainNavigation> {
   bool _isConnected = false;
   bool _isConnecting = false;
   IpInfo _ipInfo = const IpInfo('...', null);
+  int _ipFetchEpoch = 0;
+  bool _isFetchingIp = false;
   String? _selectedServer;
 
   bool _blurIpEnabled = true;
@@ -1008,6 +1010,48 @@ class _MainNavigationState extends State<MainNavigation> {
     }
   }
 
+  Future<void> _refreshPublicIp({
+    String? previousIp,
+    int attempts = 5,
+  }) async {
+    if (!_isConnected) return;
+    final epoch = ++_ipFetchEpoch;
+    if (mounted) {
+      setState(() => _isFetchingIp = true);
+    }
+    IpInfo? latest;
+    final prevTrimmed = previousIp?.trim();
+    for (int i = 0; i < attempts; i++) {
+      if (!mounted || !_isConnected || epoch != _ipFetchEpoch) return;
+      final candidate = await _coreService.fetchPublicIP();
+      if (!mounted || !_isConnected || epoch != _ipFetchEpoch) return;
+      final candidateIp = candidate.ip.trim();
+      final isValid =
+          candidateIp.isNotEmpty &&
+          candidateIp != '...' &&
+          candidateIp != '0.0.0.0';
+      if (isValid) {
+        latest = candidate;
+        if (prevTrimmed == null ||
+            prevTrimmed.isEmpty ||
+            prevTrimmed == '...' ||
+            candidateIp != prevTrimmed) {
+          break;
+        }
+      }
+      if (i < attempts - 1) {
+        await Future.delayed(const Duration(milliseconds: 450));
+      }
+    }
+    if (!mounted || !_isConnected || epoch != _ipFetchEpoch) return;
+    setState(() {
+      _isFetchingIp = false;
+      if (latest != null) {
+        _ipInfo = latest;
+      }
+    });
+  }
+
   Future<void> _switchProxyMode(String v) async {
     if (v == _coreService.currentMode) return;
     if (v == CoreService.modeTun) {
@@ -1031,8 +1075,10 @@ class _MainNavigationState extends State<MainNavigation> {
       if (!started) {
         _uptimeTimer?.cancel();
         _uptimeTimer = null;
+        _ipFetchEpoch++;
         setState(() {
           _isConnected = false;
+          _isFetchingIp = false;
           _connectedSince = null;
           _ipInfo = IpInfo(s.disconnected, null);
         });
@@ -1041,6 +1087,8 @@ class _MainNavigationState extends State<MainNavigation> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(s.connectFailed)),
         );
+      } else {
+        unawaited(_refreshPublicIp(previousIp: _ipInfo.ip));
       }
     }
   }
@@ -1247,10 +1295,12 @@ class _MainNavigationState extends State<MainNavigation> {
       _uptimeTimer?.cancel();
       _uptimeTimer = null;
       _uptimeNotifier.value = '00:00';
+      _ipFetchEpoch++;
       if (!mounted) return;
       setState(() {
         _isConnecting = false;
         _isConnected = false;
+        _isFetchingIp = false;
         _connectedSince = null;
         _ipInfo = IpInfo(s.disconnected, null);
       });
@@ -1294,26 +1344,6 @@ class _MainNavigationState extends State<MainNavigation> {
         return;
       }
       if (!mounted) return;
-      setState(() {
-        _isConnecting = false;
-        _isConnected = true;
-      });
-
-      // Ждём, пока IP определится, с повторными попытками
-      const int attempts = 6;
-      const Duration delay = Duration(milliseconds: 500);
-      IpInfo? ipInfo;
-      for (int i = 0; i < attempts; i++) {
-        final candidate = await _coreService.fetchPublicIP();
-        if (!mounted) return;
-        final candidateIp = candidate.ip.trim();
-        if (candidateIp.isNotEmpty && candidateIp != '...') {
-          ipInfo = candidate;
-          break;
-        }
-        if (i < attempts - 1) await Future.delayed(delay);
-      }
-      _ipInfo = ipInfo ?? const IpInfo('...', null);
       _connectedSince = DateTime.now();
       _uptimeNotifier.value = _formatUptime();
       _uptimeTimer?.cancel();
@@ -1322,7 +1352,12 @@ class _MainNavigationState extends State<MainNavigation> {
           _uptimeNotifier.value = _formatUptime();
         }
       });
-      setState(() {});
+      setState(() {
+        _isConnecting = false;
+        _isConnected = true;
+        _ipInfo = const IpInfo('...', null);
+      });
+      unawaited(_refreshPublicIp(attempts: 6));
     }
     await _updateTrayMenu();
   }
@@ -1503,7 +1538,11 @@ class _MainNavigationState extends State<MainNavigation> {
   Widget _dashboard(ColorScheme cs) {
     final textTheme = Theme.of(context).textTheme;
     final ip = _ipInfo.ip.trim();
-    final hasRealIp = ip.isNotEmpty && ip != '...' && ip != s.disconnected;
+    final hasRealIp =
+        ip.isNotEmpty &&
+        ip != '...' &&
+        ip != '0.0.0.0' &&
+        ip != s.disconnected;
     final modeLabel = switch (_coreService.currentMode) {
       CoreService.modeTun => 'TUN',
       CoreService.modeProxy => s.simpleProxy,
@@ -1651,7 +1690,7 @@ class _MainNavigationState extends State<MainNavigation> {
                             );
                           },
                         ),
-                      if (_isConnected && hasRealIp)
+                      if (_isConnected && (hasRealIp || _isFetchingIp))
                         MouseRegion(
                           cursor: SystemMouseCursors.click,
                           onEnter: (_) => _ipHoveredNotifier.value = true,
@@ -1659,71 +1698,107 @@ class _MainNavigationState extends State<MainNavigation> {
                           child: Material(
                             color: cs.surfaceContainerHigh,
                             borderRadius: MdShape.fullRadius,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 7,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (_ipInfo.countryCode != null) ...[
-                                    _countryFlag(
-                                      _ipInfo.countryCode!,
-                                      width: 18,
-                                      height: 13,
-                                      radius: 3,
-                                    ),
-                                    const SizedBox(width: 6),
-                                  ],
-                                  ValueListenableBuilder<bool>(
-                                    valueListenable: _ipHoveredNotifier,
-                                    builder: (ctx, isHovered, _) {
-                                      final showClear =
-                                          !_blurIpEnabled || isHovered;
-                                      final ipStyle =
-                                          textTheme.labelLarge?.copyWith(
-                                        color: cs.primary,
-                                        fontFamily: _monoFontFamily,
-                                        fontWeight: FontWeight.w600,
-                                      );
-                                      return Stack(
-                                        alignment: Alignment.centerLeft,
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: _isFetchingIp
+                                  ? null
+                                  : () => _refreshPublicIp(attempts: 3),
+                              borderRadius: MdShape.fullRadius,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 7,
+                                ),
+                                child: hasRealIp
+                                    ? Row(
+                                        mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          AnimatedOpacity(
-                                            opacity: showClear ? 1.0 : 0.0,
-                                            duration:
-                                                MdMotion.defaultEffectsDuration,
-                                            curve:
-                                                MdMotion.expressiveDefaultEffects,
-                                            child: Text(ip, style: ipStyle),
-                                          ),
-                                          if (_blurIpEnabled)
-                                            AnimatedOpacity(
-                                              opacity: showClear ? 0.0 : 1.0,
-                                              duration: MdMotion
-                                                  .defaultEffectsDuration,
-                                              curve: MdMotion
-                                                  .expressiveDefaultEffects,
-                                              child: RepaintBoundary(
-                                                child: ImageFiltered(
-                                                  imageFilter:
-                                                      ImageFilter.blur(
-                                                    sigmaX: 7.0,
-                                                    sigmaY: 7.0,
-                                                  ),
-                                                  child: Text(
-                                                    ip,
-                                                    style: ipStyle,
-                                                  ),
-                                                ),
-                                              ),
+                                          if (_ipInfo.countryCode != null) ...[
+                                            _countryFlag(
+                                              _ipInfo.countryCode!,
+                                              width: 18,
+                                              height: 13,
+                                              radius: 3,
                                             ),
+                                            const SizedBox(width: 6),
+                                          ],
+                                          ValueListenableBuilder<bool>(
+                                            valueListenable: _ipHoveredNotifier,
+                                            builder: (ctx, isHovered, _) {
+                                              final showClear =
+                                                  !_blurIpEnabled || isHovered;
+                                              final ipStyle = textTheme
+                                                  .labelLarge
+                                                  ?.copyWith(
+                                                    color: cs.primary,
+                                                    fontFamily: _monoFontFamily,
+                                                    fontWeight: FontWeight.w600,
+                                                  );
+                                              return Stack(
+                                                alignment: Alignment.centerLeft,
+                                                children: [
+                                                  AnimatedOpacity(
+                                                    opacity:
+                                                        showClear ? 1.0 : 0.0,
+                                                    duration: MdMotion
+                                                        .defaultEffectsDuration,
+                                                    curve: MdMotion
+                                                        .expressiveDefaultEffects,
+                                                    child: Text(
+                                                      ip,
+                                                      style: ipStyle,
+                                                    ),
+                                                  ),
+                                                  if (_blurIpEnabled)
+                                                    AnimatedOpacity(
+                                                      opacity:
+                                                          showClear ? 0.0 : 1.0,
+                                                      duration: MdMotion
+                                                          .defaultEffectsDuration,
+                                                      curve: MdMotion
+                                                          .expressiveDefaultEffects,
+                                                      child: RepaintBoundary(
+                                                        child: ImageFiltered(
+                                                          imageFilter:
+                                                              ImageFilter.blur(
+                                                            sigmaX: 7.0,
+                                                            sigmaY: 7.0,
+                                                          ),
+                                                          child: Text(
+                                                            ip,
+                                                            style: ipStyle,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
+                                              );
+                                            },
+                                          ),
                                         ],
-                                      );
-                                    },
-                                  ),
-                                ],
+                                      )
+                                    : Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SizedBox(
+                                            width: 12,
+                                            height: 12,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: cs.primary,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            '...',
+                                            style: textTheme.labelLarge
+                                                ?.copyWith(
+                                                  color: cs.onSurfaceVariant,
+                                                  fontFamily: _monoFontFamily,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
                               ),
                             ),
                           ),
@@ -1963,23 +2038,7 @@ class _MainNavigationState extends State<MainNavigation> {
       'selectorSelections': _coreService.selectorSelections,
     });
     if (_isConnected) {
-      final previousIp = _ipInfo.ip;
-      IpInfo? latest;
-      for (int i = 0; i < 6; i++) {
-        final candidate = await _coreService.fetchPublicIP();
-        if (!mounted) return;
-        final candidateIp = candidate.ip.trim();
-        if (candidateIp.isNotEmpty &&
-            candidateIp != '...' &&
-            previousIp.trim() != candidateIp) {
-          latest = candidate;
-          break;
-        }
-        latest = candidate;
-        await Future.delayed(const Duration(milliseconds: 300));
-      }
-      if (!mounted) return;
-      setState(() => _ipInfo = latest ?? _ipInfo);
+      unawaited(_refreshPublicIp(previousIp: _ipInfo.ip, attempts: 6));
     }
   }
 
@@ -2507,32 +2566,9 @@ class _MainNavigationState extends State<MainNavigation> {
             }
             _emitConfigChange({...widget.config, 'selectedServer': entry.name});
 
-            // Ждём, пока mihomo реально подхватит новый конфиг и внешний IP сменится,
-            // иначе в UI иногда остаётся старый IP.
-            final previousIp = _ipInfo.ip;
-
-            const int attempts = 8;
-            const Duration delay = Duration(milliseconds: 350);
-
-            IpInfo? latest;
-            for (int i = 0; i < attempts; i++) {
-              final candidate = await _coreService.fetchPublicIP();
-              if (!mounted) return;
-
-              final candidateIp = candidate.ip.trim();
-              if (candidateIp.isNotEmpty &&
-                  candidateIp != '...' &&
-                  previousIp.trim() != candidateIp) {
-                latest = candidate;
-                break;
-              }
-              latest = candidate;
-              await Future.delayed(delay);
+            if (_isConnected) {
+              unawaited(_refreshPublicIp(previousIp: _ipInfo.ip, attempts: 8));
             }
-
-            _ipInfo = latest ?? await _coreService.fetchPublicIP();
-            if (!mounted) return;
-            setState(() {});
           },
     );
   }

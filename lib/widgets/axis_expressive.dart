@@ -421,7 +421,10 @@ class _AxisCoreEmblemState extends State<AxisCoreEmblem>
     with TickerProviderStateMixin {
   late final AnimationController _morphCtrl;
   late final Animation<double> _morphAnim;
-  late final AnimationController _spinCtrl;
+  late final Ticker _spinTicker;
+  final ValueNotifier<double> _angle = ValueNotifier<double>(0.0);
+  Duration _lastElapsed = Duration.zero;
+  double _currentRevPerSec = 0.0;
 
   @override
   void initState() {
@@ -435,13 +438,34 @@ class _AxisCoreEmblemState extends State<AxisCoreEmblem>
       parent: _morphCtrl,
       curve: MdMotion.expressiveDefaultSpatial,
     );
-    _spinCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 12),
-    );
+    _currentRevPerSec = widget.isConnected ? (1.0 / 12.0) : 0.0;
+    _spinTicker = createTicker(_onSpinTick);
     if (widget.isConnected) {
-      _spinCtrl.repeat();
+      _spinTicker.start();
     }
+  }
+
+  void _onSpinTick(Duration elapsed) {
+    if (_lastElapsed == Duration.zero) {
+      _lastElapsed = elapsed;
+      return;
+    }
+    final dt = (elapsed - _lastElapsed).inMicroseconds / 1e6;
+    _lastElapsed = elapsed;
+    if (dt <= 0 || dt > 0.5) return;
+
+    final targetRevPerSec = widget.isConnected ? (1.0 / 12.0) : 0.0;
+    final lerpFactor = 1.0 - math.exp(-dt * 3.0);
+    _currentRevPerSec += (targetRevPerSec - _currentRevPerSec) * lerpFactor;
+
+    if (!widget.isConnected && _currentRevPerSec < 0.0002) {
+      _currentRevPerSec = 0.0;
+      _spinTicker.stop();
+      _lastElapsed = Duration.zero;
+      return;
+    }
+    _angle.value =
+        (_angle.value + dt * _currentRevPerSec * 2 * math.pi) % (2 * math.pi);
   }
 
   @override
@@ -449,17 +473,20 @@ class _AxisCoreEmblemState extends State<AxisCoreEmblem>
     super.didUpdateWidget(oldWidget);
     if (widget.isConnected && !oldWidget.isConnected) {
       _morphCtrl.forward();
-      if (!_spinCtrl.isAnimating) _spinCtrl.repeat();
+      if (!_spinTicker.isActive) {
+        _lastElapsed = Duration.zero;
+        _spinTicker.start();
+      }
     } else if (!widget.isConnected && oldWidget.isConnected) {
       _morphCtrl.reverse();
-      _spinCtrl.stop();
     }
   }
 
   @override
   void dispose() {
     _morphCtrl.dispose();
-    _spinCtrl.dispose();
+    _spinTicker.dispose();
+    _angle.dispose();
     super.dispose();
   }
 
@@ -480,12 +507,11 @@ class _AxisCoreEmblemState extends State<AxisCoreEmblem>
         alignment: Alignment.center,
         children: [
           AnimatedBuilder(
-            animation: Listenable.merge([_morphAnim, _spinCtrl]),
+            animation: Listenable.merge([_morphAnim, _angle]),
             builder: (context, _) {
               final progress = _morphAnim.value;
-              final angle = _spinCtrl.value * 2 * math.pi * progress;
               return Transform.rotate(
-                angle: angle,
+                angle: _angle.value,
                 child: CustomPaint(
                   size: const Size.square(104),
                   painter: _CookieEmblemPainter(
@@ -595,10 +621,12 @@ class _AxisCornerCookieState extends State<AxisCornerCookie>
   late final Ticker _ticker;
   final ValueNotifier<double> _angle = ValueNotifier<double>(0.0);
   Duration _lastElapsed = Duration.zero;
+  double _currentRevPerSec = 1.0 / 72.0;
 
   @override
   void initState() {
     super.initState();
+    _currentRevPerSec = widget.isConnected ? (1.0 / 12.0) : (1.0 / 72.0);
     _ticker = createTicker((elapsed) {
       if (_lastElapsed == Duration.zero) {
         _lastElapsed = elapsed;
@@ -608,9 +636,13 @@ class _AxisCornerCookieState extends State<AxisCornerCookie>
       _lastElapsed = elapsed;
       if (dt <= 0 || dt > 0.5) return;
       // 12s per revolution when connected (synced with AxisCoreEmblem),
-      // 72s per revolution when idle for a very slow ambient drift.
-      final revPerSec = widget.isConnected ? (1.0 / 12.0) : (1.0 / 72.0);
-      _angle.value = (_angle.value + dt * revPerSec * 2 * math.pi) % (2 * math.pi);
+      // 72s per revolution when idle for a very slow ambient drift,
+      // with smooth exponential ramp-up / ramp-down.
+      final targetRevPerSec = widget.isConnected ? (1.0 / 12.0) : (1.0 / 72.0);
+      final lerpFactor = 1.0 - math.exp(-dt * 3.0);
+      _currentRevPerSec += (targetRevPerSec - _currentRevPerSec) * lerpFactor;
+      _angle.value =
+          (_angle.value + dt * _currentRevPerSec * 2 * math.pi) % (2 * math.pi);
     });
     _ticker.start();
   }
