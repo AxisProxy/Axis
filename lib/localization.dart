@@ -13,6 +13,7 @@ class AxisStrings {
   final String wizardAccentTitle, wizardSubTitle, wizardSubSubtitle, wizardSkip, wizardPaste, wizardImportAndFinish;
   final String editScript, scriptHint, scriptEnabled, scriptTest, scriptTestOk, scriptReset, scriptSaved;
   final String startMinimized, autoConnect;
+  final String checkForUpdates, checkingUpdates, upToDate, updateAvailable, updateDownloadInstall, updateDownloading, updateInstalling, updateFailed, updateLater, autoCheckUpdates;
   final String favorites, showFavoritesOnly;
   final String routingRules, routingRulesDesc, editRules, saveRules, clear;
   final String networkSettings, appSettings, interfaceSettings, openSection, back;
@@ -47,6 +48,7 @@ class AxisStrings {
     required this.wizardAccentTitle, required this.wizardSubTitle, required this.wizardSubSubtitle, required this.wizardSkip, required this.wizardPaste, required this.wizardImportAndFinish,
     required this.editScript, required this.scriptHint, required this.scriptEnabled, required this.scriptTest, required this.scriptTestOk, required this.scriptReset, required this.scriptSaved,
     required this.startMinimized, required this.autoConnect,
+    required this.checkForUpdates, required this.checkingUpdates, required this.upToDate, required this.updateAvailable, required this.updateDownloadInstall, required this.updateDownloading, required this.updateInstalling, required this.updateFailed, required this.updateLater, required this.autoCheckUpdates,
     required this.favorites, required this.showFavoritesOnly,
     required this.routingRules, required this.routingRulesDesc, required this.editRules, required this.saveRules, required this.clear,
     required this.networkSettings, required this.appSettings, required this.interfaceSettings, required this.openSection, required this.back,
@@ -89,6 +91,7 @@ class AxisStrings {
     scriptHint: 'Applied only to this profile after merging its configuration. App-controlled fields (mixed-port, external-controller, tun) always keep app settings.',
     scriptEnabled: 'Enable script', scriptTest: 'Test', scriptTestOk: 'Script OK', scriptReset: 'Reset', scriptSaved: 'Extension script saved',
     startMinimized: 'Start minimized to tray', autoConnect: 'Auto-connect proxy on launch',
+    checkForUpdates: 'Check for updates', checkingUpdates: 'Checking for updates...', upToDate: 'You have the latest version', updateAvailable: 'Update available', updateDownloadInstall: 'Download & Update', updateDownloading: 'Downloading update...', updateInstalling: 'Applying update and restarting...', updateFailed: 'Update failed', updateLater: 'Later', autoCheckUpdates: 'Check for updates on launch',
     favorites: 'Favorites', showFavoritesOnly: 'Show favorites only',
     routingRules: 'Routing Rules', routingRulesDesc: 'Mihomo format rules (experimental)', editRules: 'Edit Rules', saveRules: 'Save', clear: 'Clear',
     networkSettings: 'Network', appSettings: 'Application', interfaceSettings: 'Interface', openSection: 'Open', back: 'Back',
@@ -135,6 +138,7 @@ class AxisStrings {
     scriptHint: 'Применяется только к этому профилю после объединения его конфигурации. Поля, управляемые приложением (mixed-port, external-controller, tun), всегда используют настройки Axis.',
     scriptEnabled: 'Включить скрипт', scriptTest: 'Проверить', scriptTestOk: 'Скрипт корректен', scriptReset: 'Сбросить', scriptSaved: 'Скрипт расширения сохранён',
     startMinimized: 'Запускать свёрнутым в трей', autoConnect: 'Автоподключение прокси при старте',
+    checkForUpdates: 'Проверить обновления', checkingUpdates: 'Проверка обновлений...', upToDate: 'У вас установлена последняя версия', updateAvailable: 'Доступно обновление', updateDownloadInstall: 'Скачать и обновить', updateDownloading: 'Загрузка обновления...', updateInstalling: 'Установка обновления и перезапуск...', updateFailed: 'Не удалось обновить приложение', updateLater: 'Позже', autoCheckUpdates: 'Проверять обновления при запуске',
     favorites: 'Избранные', showFavoritesOnly: 'Только избранные',
     routingRules: 'Правила маршрутизации', routingRulesDesc: 'Правила в формате Mihomo (Экспериментально)', editRules: 'Редактировать', saveRules: 'Сохранить', clear: 'Очистить',
     networkSettings: 'Сеть', appSettings: 'Приложение', interfaceSettings: 'Интерфейс', openSection: 'Открыть', back: 'Назад',
@@ -180,6 +184,7 @@ class AxisStrings {
     scriptHint: '仅在合并此配置后应用于该配置。由应用控制的字段（mixed-port、external-controller、tun）始终使用应用设置。',
     scriptEnabled: '启用脚本', scriptTest: '测试', scriptTestOk: '脚本校验通过', scriptReset: '重置', scriptSaved: '扩展脚本已保存',
     startMinimized: '启动时最小化到托盘', autoConnect: '启动时自动连接代理',
+    checkForUpdates: '检查更新', checkingUpdates: '正在检查更新...', upToDate: '已是最新版本', updateAvailable: '发现新版本', updateDownloadInstall: '下载并更新', updateDownloading: '正在下载更新...', updateInstalling: '正在应用更新并重启...', updateFailed: '更新失败', updateLater: '稍后', autoCheckUpdates: '启动时自动检查更新',
     favorites: '收藏', showFavoritesOnly: '仅显示收藏',
     routingRules: '路由规则', routingRulesDesc: 'Mihomo 格式规则（实验性）', editRules: '编辑规则', saveRules: '保存', clear: '清除',
     networkSettings: '网络', appSettings: '应用', interfaceSettings: '界面', openSection: '打开', back: '返回',

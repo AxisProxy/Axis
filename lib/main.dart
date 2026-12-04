@@ -14,6 +14,7 @@ import 'package:country_flags/country_flags.dart';
 import 'localization.dart';
 import 'core_service.dart';
 import 'app_paths.dart';
+import 'updater_service.dart';
 import 'theme/m3_theme.dart';
 import 'theme/m3_tokens.dart';
 import 'widgets/axis_expressive.dart';
@@ -56,6 +57,7 @@ class _AxisAppState extends State<AxisApp> {
   bool _autoStart = false;
   bool _startMinimized = false;
   bool _autoConnect = false;
+  bool _autoCheckUpdates = true;
   String _themeMode = 'system';
   bool _useSystemAccent = false;
 
@@ -111,6 +113,7 @@ class _AxisAppState extends State<AxisApp> {
           _autoStart = data['autoStart'] ?? false;
           _startMinimized = data['startMinimized'] ?? false;
           _autoConnect = data['autoConnect'] ?? false;
+          _autoCheckUpdates = data['autoCheckUpdates'] ?? true;
           _themeMode = data['themeMode'] ?? 'system';
           _useSystemAccent = data['useSystemAccent'] ?? false;
           _blurIpEnabled = data['blurIpEnabled'] ?? true;
@@ -183,6 +186,7 @@ class _AxisAppState extends State<AxisApp> {
         'autoStart': _autoStart,
         'startMinimized': _startMinimized,
         'autoConnect': _autoConnect,
+        'autoCheckUpdates': _autoCheckUpdates,
         'themeMode': _themeMode,
         'useSystemAccent': _useSystemAccent,
         'blurIpEnabled': _blurIpEnabled,
@@ -299,6 +303,8 @@ class _AxisAppState extends State<AxisApp> {
             _autoStart = newConfig['autoStart'] ?? _autoStart;
             _startMinimized = newConfig['startMinimized'] ?? _startMinimized;
             _autoConnect = newConfig['autoConnect'] ?? _autoConnect;
+            _autoCheckUpdates =
+                newConfig['autoCheckUpdates'] ?? _autoCheckUpdates;
             _themeMode = newConfig['themeMode'] ?? _themeMode;
             _useSystemAccent = newConfig['useSystemAccent'] ?? _useSystemAccent;
             _blurIpEnabled = newConfig['blurIpEnabled'] ?? _blurIpEnabled;
@@ -589,6 +595,206 @@ class _MainNavigationState extends State<MainNavigation> {
         await _handleConnect();
       }
     }
+    if (widget.config['autoCheckUpdates'] != false && mounted) {
+      unawaited(_checkForUpdates(silent: true));
+    }
+  }
+
+  bool _isCheckingUpdates = false;
+
+  Future<void> _checkForUpdates({bool silent = false}) async {
+    if (_isCheckingUpdates) return;
+    if (mounted) {
+      setState(() => _isCheckingUpdates = true);
+    }
+    try {
+      final result = await UpdaterService.checkForUpdates();
+      if (!mounted) return;
+      if (result.hasUpdate && result.info != null) {
+        await _showUpdateDialog(result.info!);
+      } else if (!silent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              result.error != null ? '${s.updateFailed}: ${result.error}' : s.upToDate,
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isCheckingUpdates = false);
+      }
+    }
+  }
+
+  Future<void> _showUpdateDialog(AppUpdateInfo info) async {
+    if (!mounted) return;
+    bool isUpdating = false;
+    double progress = 0.0;
+    String stageText = s.updateDownloading;
+    String? errorMsg;
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !isUpdating,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        final textTheme = Theme.of(ctx).textTheme;
+        return StatefulBuilder(
+          builder: (dialogCtx, setDialogState) {
+            return PopScope(
+              canPop: !isUpdating,
+              child: AlertDialog(
+                shape: RoundedRectangleBorder(
+                  borderRadius: MdShape.extraLargeRadius,
+                ),
+                title: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: cs.primaryContainer,
+                        borderRadius: MdShape.mediumRadius,
+                      ),
+                      child: Icon(
+                        Icons.system_update_rounded,
+                        color: cs.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.updateAvailable,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'v${info.currentVersion} → v${info.latestVersion}',
+                            style: textTheme.labelMedium?.copyWith(
+                              color: cs.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                content: SizedBox(
+                  width: 440,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (info.releaseNotes.isNotEmpty && !isUpdating)
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 220),
+                          child: Container(
+                            padding: const EdgeInsets.all(MdSpacing.sm),
+                            decoration: BoxDecoration(
+                              color: cs.surfaceContainerHigh,
+                              borderRadius: MdShape.mediumRadius,
+                            ),
+                            child: SingleChildScrollView(
+                              child: Text(
+                                info.releaseNotes,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (isUpdating) ...[
+                        Text(
+                          stageText,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: MdSpacing.sm),
+                        AxisWavyLinearProgressIndicator(
+                          value: progress,
+                          height: 14,
+                        ),
+                      ],
+                      if (errorMsg != null) ...[
+                        const SizedBox(height: MdSpacing.sm),
+                        Text(
+                          errorMsg!,
+                          style: textTheme.bodySmall?.copyWith(color: cs.error),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                actions: [
+                  if (!isUpdating)
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(s.updateLater),
+                    ),
+                  FilledButton.icon(
+                    onPressed: isUpdating
+                        ? null
+                        : () async {
+                            if (info.downloadUrl == null) {
+                              await launchUrl(Uri.parse(info.releaseUrl));
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              return;
+                            }
+                            setDialogState(() {
+                              isUpdating = true;
+                              progress = 0.05;
+                              stageText = s.updateDownloading;
+                              errorMsg = null;
+                            });
+                            final ok =
+                                await UpdaterService.downloadAndApplyUpdate(
+                              info,
+                              onProgress: (stage, p) {
+                                if (!dialogCtx.mounted) return;
+                                setDialogState(() {
+                                  progress = p;
+                                  stageText = stage == 'installing'
+                                      ? s.updateInstalling
+                                      : s.updateDownloading;
+                                });
+                              },
+                              beforeExit: () => _coreService.stop(),
+                            );
+                            if (!ok && dialogCtx.mounted) {
+                              setDialogState(() {
+                                isUpdating = false;
+                                errorMsg = s.updateFailed;
+                              });
+                            }
+                          },
+                    icon: isUpdating
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(
+                            info.downloadUrl != null
+                                ? Icons.download_rounded
+                                : Icons.open_in_new_rounded,
+                            size: 18,
+                          ),
+                    label: Text(s.updateDownloadInstall),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   // Missing methods from original code
@@ -3094,11 +3300,21 @@ function main(config, profileName) {
       _sectionHeader(s.about, cs),
       Card(
         elevation: 0,
+        margin: const EdgeInsets.only(bottom: 2),
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(20),
+            bottom: Radius.circular(6),
+          ),
+        ),
         child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 6,
+          ),
           leading: Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: cs.primaryContainer,
               borderRadius: BorderRadius.circular(12),
@@ -3118,13 +3334,61 @@ function main(config, profileName) {
           ),
           trailing: Icon(
             Icons.open_in_new_rounded,
-            size: 22,
+            size: 20,
             color: cs.onSurfaceVariant,
           ),
           onTap: () async {
             final Uri url = Uri.parse('https://github.com/hrdcoreee/axis');
             if (!await launchUrl(url)) debugPrint("Error launch url");
           },
+        ),
+      ),
+      Card(
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(6),
+            bottom: Radius.circular(20),
+          ),
+        ),
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 6,
+          ),
+          leading: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: cs.secondaryContainer,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              Icons.system_update_rounded,
+              color: cs.onSecondaryContainer,
+            ),
+          ),
+          title: Text(
+            s.checkForUpdates,
+            style: const TextStyle(fontWeight: FontWeight.w500),
+          ),
+          subtitle: Text(
+            _isCheckingUpdates ? s.checkingUpdates : 'GitHub Releases',
+          ),
+          trailing: _isCheckingUpdates
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(
+                  Icons.chevron_right_rounded,
+                  color: cs.onSurfaceVariant,
+                ),
+          onTap: _isCheckingUpdates
+              ? null
+              : () => _checkForUpdates(silent: false),
         ),
       ),
       const SizedBox(height: 28),
@@ -3534,6 +3798,18 @@ function main(config, profileName) {
               value: widget.config['autoConnect'] ?? false,
               onChanged: (v) =>
                   _emitConfigChange({...widget.config, 'autoConnect': v}),
+            ),
+            const Divider(height: 1),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.system_update_rounded),
+              title: Text(
+                s.autoCheckUpdates,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              value: widget.config['autoCheckUpdates'] ?? true,
+              onChanged: (v) =>
+                  _emitConfigChange({...widget.config, 'autoCheckUpdates': v}),
             ),
           ],
         ),
