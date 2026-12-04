@@ -1,11 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="64" viewBox="0 0 240 64">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 240 64">
+  <defs>
+    <style>
+      .cls-1{fill:#0d1117}
+      .cls-2{fill:none;stroke:#37d7b2;stroke-width:3}
+      .cls-3{font-family:&apos;Roboto Flex&apos;, sans-serif;font-size:18px;font-weight:200;font-variation-settings:&quot;wght&quot; 200;fill:#ffffff;letter-spacing:0.9px}
+      .cls-4{font-size:24px;letter-spacing:-1.104px}
+      .cls-5{font-size:24px;letter-spacing:1.2px}
+      .cls-6{fill:#37d7b2}
+      .cls-7{font-family:&apos;Source Sans 3&apos;, sans-serif;font-size:12px;fill:#000000}
+    </style>
+  </defs>
   <title>Download Button [Repo].svg</title>
   <g id="Layer_1" data-name="Layer 1">
-    <path d="M16 0 L224 0 C232.837 0 240 7.163 240 16 L240 48 C240 56.837 232.837 64 224 64 L16 64 C7.163 64 0 56.837 0 48 L0 16 C0 7.163 7.163 0 16 0 Z" fill="#0d1117"/>
-    <path d="M16 1.5 L224 1.5 C232.008 1.5 238.5 7.992 238.5 16 L238.5 48 C238.5 56.008 232.008 62.5 224 62.5 L16 62.5 C7.992 62.5 1.5 56.008 1.5 48 L1.5 16 C1.5 7.992 7.992 1.5 16 1.5 Z" fill="none" stroke="#37d7b2" stroke-width="3"/>
-    <text transform="matrix(1 0 0 1 0 -2.087)" x="-26.473" y="0" xml:space="preserve" font-family="&apos;Roboto Flex&apos;, sans-serif" font-size="18" font-weight="510" font-stretch="108%" fill="#ffffff" letter-spacing="0.9" style="font-variation-settings:&quot;GRAD&quot; 115, &quot;wdth&quot; 108, &quot;wght&quot; 510"><tspan x="-26.473" y="0">     </tspan><tspan x="126.177" y="42" text-anchor="middle"><tspan font-size="24" font-weight="824" letter-spacing="-1.104" font-stretch="normal" style="font-variation-settings:&quot;wght&quot; 824">Download</tspan><tspan font-size="24" letter-spacing="1.2"> </tspan><tspan> </tspan></tspan></text>
-    <circle cx="210" cy="32" r="4" fill="#37d7b2"/>
-    <text transform="matrix(1 0 0 1 89.331 28)" xml:space="preserve" font-family="&apos;Source Sans 3&apos;, sans-serif" font-size="12" fill="#000000"></text>
+    <path d="M16 0 L224 0 C232.837 0 240 7.163 240 16 L240 48 C240 56.837 232.837 64 224 64 L16 64 C7.163 64 0 56.837 0 48 L0 16 C0 7.163 7.163 0 16 0 Z" class="cls-1"/>
+    <path d="M16 1.5 L224 1.5 C232.008 1.5 238.5 7.992 238.5 16 L238.5 48 C238.5 56.008 232.008 62.5 224 62.5 L16 62.5 C7.992 62.5 1.5 56.008 1.5 48 L1.5 16 C1.5 7.992 7.992 1.5 16 1.5 Z" class="cls-2"/>
+    <text transform="matrix(1 0 0 1 -5.217 -1.565)" x="-26.473" y="0" xml:space="preserve" class="cls-3"><tspan x="-26.473" y="0">     </tspan><tspan x="126.177" y="42" text-anchor="middle"><tspan class="cls-4">Download</tspan><tspan class="cls-5"> </tspan><tspan> </tspan></tspan></text>
+    <circle cx="210" cy="32" r="4" class="cls-6"/>
+    <text transform="matrix(1 0 0 1 89.331 28)" xml:space="preserve" class="cls-7"></text>
   </g>
 </svg>
