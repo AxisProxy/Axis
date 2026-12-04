@@ -1,7 +1,7 @@
 name: axis
 description: Axis proxy client for Windows.
 publish_to: 'none'
-version: 2.0.0+200
+version: 2.0.1+201
 
 environment:
   sdk: ^3.11.5
