@@ -255,6 +255,10 @@ try {
   }
   Start-Sleep -Milliseconds 350
 
+  Get-Process -Name 'mihomo' -ErrorAction SilentlyContinue |
+    Where-Object { \$_.Path -and \$_.Path.StartsWith('$escInstall', [System.StringComparison]::OrdinalIgnoreCase) } |
+    Stop-Process -Force -ErrorAction SilentlyContinue
+
   if (Test-Path '$escExtract') {
     Remove-Item -Path '$escExtract' -Recurse -Force
   }
@@ -267,33 +271,51 @@ try {
     \$sourceRoot = \$topItems[0].FullName
   }
 
-  for (\$attempt = 0; \$attempt -lt 6; \$attempt++) {
+  for (\$attempt = 0; \$attempt -lt 8; \$attempt++) {
     try {
       Copy-Item -Path (Join-Path \$sourceRoot '*') -Destination '$escInstall' -Recurse -Force
       break
     } catch {
-      if (\$attempt -eq 5) { throw }
+      if (\$attempt -eq 7) { throw }
       Start-Sleep -Milliseconds 500
     }
   }
 
   Remove-Item -Path '$escZip' -Force -ErrorAction SilentlyContinue
   Remove-Item -Path '$escExtract' -Recurse -Force -ErrorAction SilentlyContinue
-  Start-Process -FilePath '$escExe' $startProcessArgs
   Remove-Item -Path \$logPath -Force -ErrorAction SilentlyContinue
   Remove-Item -Path '$escSelf' -Force -ErrorAction SilentlyContinue
 } catch {
   \$_ | Out-File -FilePath \$logPath -Encoding UTF8 -Force
+} finally {
+  if (Test-Path '$escExe') {
+    Start-Process -FilePath '$escExe' -WorkingDirectory '$escInstall' -WindowStyle Normal $startProcessArgs
+  }
 }
 ''';
-      await scriptFile.writeAsString(psScript, flush: true);
+      // Windows PowerShell 5.1 reads UTF-8 without BOM using the system ANSI
+      // codepage, which corrupts non-ASCII paths (e.g. Cyrillic usernames).
+      final bomBytes = <int>[0xEF, 0xBB, 0xBF, ...utf8.encode(psScript)];
+      await scriptFile.writeAsBytes(bomBytes, flush: true);
+
+      final needsElevation = !_isDirectoryWritable(installDir);
+      final systemRoot = Platform.environment['SystemRoot'] ?? r'C:\Windows';
+      final psExe = p.join(
+        systemRoot,
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe',
+      );
+      final psPath = File(psExe).existsSync() ? psExe : 'powershell.exe';
 
       onProgress('installing', 1.0);
       await beforeExit();
 
       final launched = _launchDetachedViaShell(
-        'powershell.exe',
+        psPath,
         '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${scriptFile.path}"',
+        elevate: needsElevation,
       );
       if (!launched) return false;
       await Future.delayed(const Duration(milliseconds: 200));
@@ -304,6 +326,19 @@ try {
     } finally {
       await sink?.close();
       client.close();
+    }
+  }
+
+  static bool _isDirectoryWritable(String dirPath) {
+    try {
+      final probe = File(
+        p.join(dirPath, '.axis_write_probe_${DateTime.now().microsecondsSinceEpoch}'),
+      );
+      probe.writeAsStringSync('ok', flush: true);
+      probe.deleteSync();
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -324,7 +359,11 @@ try {
 
   /// Launches an executable via ShellExecuteW so it breaks out of any IDE/debugger
   /// Job Object and survives after `axis.exe` exits.
-  static bool _launchDetachedViaShell(String file, String parameters) {
+  static bool _launchDetachedViaShell(
+    String file,
+    String parameters, {
+    bool elevate = false,
+  }) {
     if (!Platform.isWindows) return false;
     final kernel32 = DynamicLibrary.open('kernel32.dll');
     final shell32 = DynamicLibrary.open('shell32.dll');
@@ -334,7 +373,7 @@ try {
     final shellExecuteW = shell32.lookupFunction<_ShellExecuteWNative, _ShellExecuteWDart>('ShellExecuteW');
 
     final heap = getProcessHeap();
-    final opPtr = _allocWide(heap, heapAlloc, 'open');
+    final opPtr = _allocWide(heap, heapAlloc, elevate ? 'runas' : 'open');
     final filePtr = _allocWide(heap, heapAlloc, file);
     final paramsPtr = _allocWide(heap, heapAlloc, parameters);
 

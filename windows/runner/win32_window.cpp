@@ -130,7 +130,13 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  const bool result = ShowWindow(window_handle_, SW_SHOWNORMAL);
+  // On the first ShowWindow call, Windows may override nCmdShow with
+  // STARTUPINFO.wShowWindow (e.g. SW_HIDE when launched from a hidden host).
+  if (!::IsWindowVisible(window_handle_)) {
+    ShowWindow(window_handle_, SW_SHOW);
+  }
+  return result;
 }
 
 LRESULT CALLBACK Win32Window::WndProc(HWND const window,

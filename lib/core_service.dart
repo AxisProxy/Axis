@@ -1,14 +1,13 @@
 ﻿import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
-import 'dart:ffi' as ffi;
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:http/http.dart' as http;
 import 'package:yaml/yaml.dart';
 import 'package:flutter_js/flutter_js.dart';
 import 'app_paths.dart';
-import 'windows_service_client.dart';
+import 'platform/axis_platform.dart';
 
 class SubscriptionUpdateResult {
   final bool success;
@@ -55,6 +54,10 @@ class SubscriptionGroup {
   final List<ServerEntry> servers;
   final String extensionScript;
   final bool extensionScriptEnabled;
+  final int? uploadBytes;
+  final int? downloadBytes;
+  final int? totalBytes;
+  final int? expireTimestamp;
 
   const SubscriptionGroup({
     required this.id,
@@ -63,10 +66,16 @@ class SubscriptionGroup {
     required this.servers,
     this.extensionScript = '',
     this.extensionScriptEnabled = true,
+    this.uploadBytes,
+    this.downloadBytes,
+    this.totalBytes,
+    this.expireTimestamp,
   });
 
   bool get hasActiveScript =>
       extensionScriptEnabled && extensionScript.trim().isNotEmpty;
+
+  int get usedBytes => (uploadBytes ?? 0) + (downloadBytes ?? 0);
 }
 
 class MihomoSelectorGroup {
@@ -108,11 +117,6 @@ class CoreService {
   static const String modeSysProxy = 'Системный прокси';
   static const String modeProxy = 'Просто прокси';
   static const String _controllerBaseUrl = 'http://127.0.0.1:9090';
-  static const String _proxyBypassList =
-      'localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;'
-      '172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;'
-      '172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;'
-      '192.168.*;<local>';
 
   // Запрашиваем подписку сначала с Clash/Mihomo UA (для YAML с селекторами),
   // а если панель не отдаёт 200 или конфиг — делаем fallback на mihomo и v2rayN.
@@ -122,23 +126,21 @@ class CoreService {
     'v2rayN/6.45',
   ];
 
-  String currentMode = modeTun;
+  final AxisPlatform _platform = AxisPlatform.instance;
+  late String currentMode =
+      _platform.supportsProxyModes ? modeTun : modeProxy;
   List<Map<String, String>> _serversData = [];
   List<Map<String, dynamic>> _subscriptions = [];
   String? _selectedServerName;
   String? _selectedServerLink;
   String? _activeSubscriptionId;
   Map<String, String> _selectorSelections = {};
-  Process? _mihomoProcess;
-  bool _runningViaService = false;
-  StreamSubscription<String>? _mihomoStdoutSub;
-  StreamSubscription<String>? _mihomoStderrSub;
-  bool _systemProxyEnabled = false;
+  VoidCallback? onUnexpectedStop;
   CoreSettings settings = const CoreSettings();
 
   String? get selectedServerName => _selectedServerName;
   String? get activeSubscriptionId => _activeSubscriptionId;
-  bool get isRunning => _mihomoProcess != null || _runningViaService;
+  bool get isRunning => _platform.isCoreRunning;
   Map<String, String> get selectorSelections => Map.unmodifiable(_selectorSelections);
 
   void applyActiveSubscriptionId(String? id) {
@@ -210,126 +212,66 @@ class CoreService {
     if (!ready) {
       debugPrint("Mihomo не запустился или не открыл порт 2080");
       await _killMihomoProcesses();
-      if (_systemProxyEnabled) {
-        await _setWindowsSystemProxy(enabled: false);
-      }
+      await _platform.onAfterCoreStopped();
       return false;
     }
-    if (currentMode == modeSysProxy) {
-      await _setWindowsSystemProxy(enabled: true);
-    } else if (_systemProxyEnabled) {
-      await _setWindowsSystemProxy(enabled: false);
+    final postOk = await _platform.onAfterCoreStarted(currentMode);
+    if (!postOk) {
+      debugPrint("Не удалось активировать системный VPN/прокси");
+      await _killMihomoProcesses();
+      return false;
     }
     return true;
   }
 
   Future<void> stop() async {
     debugPrint("Остановка всех процессов ядра");
+    await _platform.onAfterCoreStopped();
     await _killMihomoProcesses();
-    if (_systemProxyEnabled || currentMode == modeSysProxy) {
-      await _setWindowsSystemProxy(enabled: false);
-    }
   }
 
-  Future<bool> isServiceAvailable() => WindowsServiceClient.isAvailable();
+  Future<bool> isVpnOrCoreAlive() => _platform.isVpnOrCoreAlive();
 
-  Future<bool> isServiceInstalled() => WindowsServiceClient.isServiceInstalled();
+  Future<bool> isServiceAvailable() => _platform.isServiceAvailable();
+
+  Future<bool> isServiceInstalled() => _platform.isServiceInstalled();
 
   Future<bool> installAndStartService({
     void Function(String step, double progress)? onProgress,
-  }) => WindowsServiceClient.installAndStartService(onProgress: onProgress);
+  }) =>
+      _platform.installAndStartService(onProgress: onProgress);
 
-  Future<bool> uninstallService() => WindowsServiceClient.uninstallService();
+  Future<bool> uninstallService() => _platform.uninstallService();
 
   Future<bool> _startMihomoProcess() async {
     final axisPath = await _axisPath;
     final configPath = p.join(axisPath, 'config.yaml');
-    final mihomoPath = await _resolveMihomoBinaryPath(axisPath);
+    final mihomoPath = await _platform.resolveMihomoBinaryPath(axisPath);
     if (mihomoPath == null) {
-      debugPrint("mihomo.exe не найден, пропускаем запуск ядра");
+      debugPrint("Бинарник Mihomo не найден, пропускаем запуск ядра");
       return false;
     }
 
-    await _killMihomoProcesses();
-
-    if (Platform.isWindows && await WindowsServiceClient.isAvailable()) {
-      final startedByService = await WindowsServiceClient.startMihomo(
-        exePath: mihomoPath,
-        dataDir: axisPath,
-        configPath: configPath,
-      );
-      if (startedByService) {
-        _runningViaService = true;
-        final ready = await _waitForProxyReady();
-        if (ready) {
-          await _applySavedSelectors();
-        }
-        return ready;
-      }
-    }
-
-    _runningViaService = false;
-    _mihomoProcess = await Process.start(
-      mihomoPath,
-      ['-d', axisPath, '-f', configPath],
-      runInShell: false,
+    final ready = await _platform.startCoreProcess(
+      mihomoPath: mihomoPath,
+      dataDir: axisPath,
+      configPath: configPath,
+      waitForReady: _waitForProxyReady,
+      onStdout: (data) => debugPrint("[mihomo] $data"),
+      onStderr: (data) => debugPrint("[mihomo:err] $data"),
+      onUnexpectedExit: (code) async {
+        debugPrint("Mihomo завершился неожиданно (code=$code)");
+        await stop();
+        onUnexpectedStop?.call();
+      },
     );
-
-    _mihomoStdoutSub = _mihomoProcess?.stdout.transform(utf8.decoder).listen((data) {
-      debugPrint("[mihomo] $data");
-    });
-    _mihomoStderrSub = _mihomoProcess?.stderr.transform(utf8.decoder).listen((data) {
-      debugPrint("[mihomo:err] $data");
-    });
-
-    // Ждём, пока прокси начнёт принимать соединения, и применяем сохранённые селекторы
-    final ready = await _waitForProxyReady();
     if (ready) {
       await _applySavedSelectors();
     }
     return ready;
   }
 
-  Future<void> _killMihomoProcesses() async {
-    if (Platform.isWindows && (_runningViaService || await WindowsServiceClient.isAvailable())) {
-      await WindowsServiceClient.stopMihomo();
-    }
-    _runningViaService = false;
-    try {
-      _mihomoProcess?.kill(ProcessSignal.sigterm);
-    } catch (_) {}
-    await _mihomoStdoutSub?.cancel();
-    await _mihomoStderrSub?.cancel();
-    _mihomoStdoutSub = null;
-    _mihomoStderrSub = null;
-    _mihomoProcess = null;
-
-    try {
-      if (Platform.isWindows) {
-        await Process.run('taskkill', ['/IM', 'mihomo.exe', '/F']);
-      } else if (Platform.isLinux || Platform.isMacOS) {
-        await Process.run('pkill', ['-f', 'mihomo']);
-      }
-    } catch (e) {
-      debugPrint("Зачистка mihomo завершилась с предупреждением: $e");
-    }
-  }
-
-  Future<String?> _resolveMihomoBinaryPath(String axisPath) async {
-    final executableDir = File(Platform.resolvedExecutable).parent.path;
-    final candidates = <String>[
-      p.join(axisPath, 'mihomo.exe'),
-      p.join(executableDir, 'data', 'flutter_assets', 'assets', 'bin', 'mihomo.exe'),
-      p.join(executableDir, 'assets', 'bin', 'mihomo.exe'),
-    ];
-
-    for (final candidate in candidates) {
-      if (await File(candidate).exists()) {
-        return candidate;
-      }
-    }
-    return null;
-  }
+  Future<void> _killMihomoProcesses() => _platform.stopCoreProcess();
 
 
   Future<bool> _generateMihomoConfig() async {
@@ -337,7 +279,7 @@ class CoreService {
     final configFile = File(p.join(path, 'config.yaml'));
     await _loadSubscriptions();
 
-    final useTun = currentMode == modeTun;
+    final useTun = _platform.supportsProxyModes && currentMode == modeTun;
     final customRules = _parseCustomRoutingRules(settings.routingRules);
 
     final yamlSub = _findActiveYamlSubscription();
@@ -1161,8 +1103,26 @@ $items''';
         servers: servers,
         extensionScript: (sub['extensionScript'] ?? '').toString(),
         extensionScriptEnabled: sub['extensionScriptEnabled'] != false,
+        uploadBytes: (sub['uploadBytes'] as num?)?.toInt(),
+        downloadBytes: (sub['downloadBytes'] as num?)?.toInt(),
+        totalBytes: (sub['totalBytes'] as num?)?.toInt(),
+        expireTimestamp: (sub['expireTimestamp'] as num?)?.toInt(),
       );
     }).toList();
+  }
+
+  Map<String, int> _parseSubscriptionUserInfo(http.Response response) {
+    final header = response.headers['subscription-userinfo'] ?? '';
+    if (header.trim().isEmpty) return const {};
+    final result = <String, int>{};
+    for (final part in header.split(';')) {
+      final kv = part.split('=');
+      if (kv.length != 2) continue;
+      final key = kv[0].trim().toLowerCase();
+      final val = int.tryParse(kv[1].trim());
+      if (val != null) result[key] = val;
+    }
+    return result;
   }
 
   Future<SubscriptionUpdateResult> addSubscription({
@@ -1183,6 +1143,7 @@ $items''';
           ? customName!.trim()
           : _extractSubscriptionName(fetched.response, url);
       final id = DateTime.now().millisecondsSinceEpoch.toString();
+      final userInfo = _parseSubscriptionUserInfo(fetched.response);
       _subscriptions.add({
         'id': id,
         'name': derivedName,
@@ -1190,6 +1151,10 @@ $items''';
         'format': fetched.parsed.format,
         if (fetched.parsed.rawYaml != null) 'rawYaml': fetched.parsed.rawYaml,
         'servers': fetched.parsed.servers,
+        if (userInfo.containsKey('upload')) 'uploadBytes': userInfo['upload'],
+        if (userInfo.containsKey('download')) 'downloadBytes': userInfo['download'],
+        if (userInfo.containsKey('total')) 'totalBytes': userInfo['total'],
+        if (userInfo.containsKey('expire')) 'expireTimestamp': userInfo['expire'],
       });
       if (_activeSubscriptionId == null || fetched.parsed.format == 'yaml') {
         _activeSubscriptionId = id;
@@ -1248,6 +1213,11 @@ $items''';
         sub.remove('rawYaml');
       }
       sub['servers'] = fetched.parsed.servers;
+      final userInfo = _parseSubscriptionUserInfo(fetched.response);
+      if (userInfo.containsKey('upload')) sub['uploadBytes'] = userInfo['upload'];
+      if (userInfo.containsKey('download')) sub['downloadBytes'] = userInfo['download'];
+      if (userInfo.containsKey('total')) sub['totalBytes'] = userInfo['total'];
+      if (userInfo.containsKey('expire')) sub['expireTimestamp'] = userInfo['expire'];
       await _saveSubscriptions();
       await getServerEntries();
       return SubscriptionUpdateResult(
@@ -1366,29 +1336,9 @@ $items''';
     await file.writeAsString(jsonEncode(_subscriptions));
   }
 
-  Future<void> setAutoStart(bool enabled) async {
-    if (!Platform.isWindows) return;
-    final exePath = Platform.resolvedExecutable;
-    final key = r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run';
-    if (enabled) {
-      // Путь в кавычках (может содержать пробелы) + проброс -portable, чтобы
-      // автозапуск сохранял портативный режим и читал конфиги из папки программы.
-      final command = ['"$exePath"', ...AppPaths.launchArgs].join(' ');
-      await Process.run('reg', ['add', key, '/v', 'Axis', '/t', 'REG_SZ', '/d', command, '/f']);
-    } else {
-      await Process.run('reg', ['delete', key, '/v', 'Axis', '/f']);
-    }
-  }
+  Future<void> setAutoStart(bool enabled) => _platform.setAutoStart(enabled);
 
-  Future<bool> isRunningAsAdmin() async {
-    if (!Platform.isWindows) return true;
-    try {
-      final result = await Process.run('net', ['session']);
-      return result.exitCode == 0;
-    } catch (_) {
-      return false;
-    }
-  }
+  Future<bool> isRunningAsAdmin() => _platform.isRunningAsAdmin();
 
   Future<bool> relaunchAsAdmin() async {
     if (!Platform.isWindows) return true;
@@ -1396,8 +1346,6 @@ $items''';
     if (isAdmin) return true;
     try {
       final exePath = Platform.resolvedExecutable;
-      // Пробрасываем -portable в админ-копию, иначе перезапущенный под UAC
-      // процесс потеряет портативный режим и уйдёт читать конфиги в %LOCALAPPDATA%.
       final argList = AppPaths.launchArgs.isEmpty
           ? ''
           : ' -ArgumentList ${AppPaths.launchArgs.map((a) => "'$a'").join(',')}';
@@ -1732,7 +1680,7 @@ $items''';
 
   Future<int?> _icmpPing(String host) async {
     try {
-      final result = await Process.run('ping', Platform.isWindows ? ['-n', '1', '-w', '2000', host] : ['-c', '1', '-W', '2', host]);
+      final result = await Process.run('ping', _platform.pingArgs(host));
       final text = '${result.stdout}\n${result.stderr}';
       final match = RegExp(r'time[=<]?\s*(\d+)', caseSensitive: false).firstMatch(text) ??
           RegExp(r'время[=<]?\s*(\d+)', caseSensitive: false).firstMatch(text);
@@ -1902,100 +1850,51 @@ $items''';
     return _countryNameMap[lower];
   }
 
-  Future<bool> _waitForProxyReady({Duration timeout = const Duration(seconds: 6)}) async {
+  Stream<({int up, int down})> trafficStream() async* {
+    final client = HttpClient();
+    try {
+      final request = await client
+          .getUrl(Uri.parse('$_controllerBaseUrl/traffic'))
+          .timeout(const Duration(seconds: 3));
+      final response = await request.close();
+      await for (final line in response
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())) {
+        final trimmed = line.trim();
+        if (trimmed.isEmpty) continue;
+        try {
+          final decoded = jsonDecode(trimmed);
+          if (decoded is Map<String, dynamic>) {
+            final up = (decoded['up'] as num?)?.toInt() ?? 0;
+            final down = (decoded['down'] as num?)?.toInt() ?? 0;
+            yield (up: up, down: down);
+          }
+        } catch (_) {}
+      }
+    } catch (_) {
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<bool> _waitForProxyReady({Duration timeout = const Duration(seconds: 60)}) async {
     final stopwatch = Stopwatch()..start();
     while (stopwatch.elapsed < timeout) {
+      if (!_platform.isCoreRunning) return false;
       try {
         final socket = await Socket.connect('127.0.0.1', 2080, timeout: const Duration(milliseconds: 200));
         socket.destroy();
         return true;
       } catch (_) {
-        await Future.delayed(const Duration(milliseconds: 100));
+        await Future.delayed(const Duration(milliseconds: 150));
       }
     }
     return false;
   }
 
-  /// Сбрасывает зависший системный прокси, если приложение ранее завершилось аварийно
-  /// и оставило `127.0.0.1:2080` включённым при неработающем ядре.
-  Future<void> cleanupStaleSystemProxy() async {
-    if (!Platform.isWindows || isRunning) return;
-    try {
-      const key = r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings';
-      final enableRes = await Process.run('reg', ['query', key, '/v', 'ProxyEnable']);
-      final serverRes = await Process.run('reg', ['query', key, '/v', 'ProxyServer']);
-      final enableOut = enableRes.stdout.toString();
-      final serverOut = serverRes.stdout.toString();
-      final isEnabled = enableOut.contains('0x1');
-      final isAxisProxy = serverOut.contains('127.0.0.1:2080');
-      if (isEnabled && isAxisProxy) {
-        final portOpen = await _waitForProxyReady(timeout: const Duration(milliseconds: 250));
-        if (!portOpen) {
-          await _setWindowsSystemProxy(enabled: false);
-        }
-      }
-    } catch (e) {
-      debugPrint('Ошибка проверки устаревшего системного прокси: $e');
-    }
-  }
-
-  void _notifyWinInetProxyChanged() {
-    if (!Platform.isWindows) return;
-    try {
-      final wininet = ffi.DynamicLibrary.open('wininet.dll');
-      final internetSetOption = wininet.lookupFunction<
-          ffi.Int32 Function(
-            ffi.Pointer<ffi.Void>,
-            ffi.Uint32,
-            ffi.Pointer<ffi.Void>,
-            ffi.Uint32,
-          ),
-          int Function(
-            ffi.Pointer<ffi.Void>,
-            int,
-            ffi.Pointer<ffi.Void>,
-            int,
-          )>('InternetSetOptionW');
-      // 95 = INTERNET_OPTION_PROXY_SETTINGS_CHANGED (Win10/11),
-      // 39 = INTERNET_OPTION_SETTINGS_CHANGED, 37 = INTERNET_OPTION_REFRESH.
-      internetSetOption(ffi.nullptr, 95, ffi.nullptr, 0);
-      internetSetOption(ffi.nullptr, 39, ffi.nullptr, 0);
-      internetSetOption(ffi.nullptr, 37, ffi.nullptr, 0);
-    } catch (e) {
-      debugPrint('WinINet InternetSetOptionW error: $e');
-    }
-  }
-
-  Future<void> _setWindowsSystemProxy({required bool enabled}) async {
-    if (!Platform.isWindows) return;
-    try {
-      const key = r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings';
-      if (enabled) {
-        await Future.wait([
-          Process.run('reg', ['add', key, '/v', 'ProxyServer', '/t', 'REG_SZ', '/d', '127.0.0.1:2080', '/f']),
-          Process.run('reg', ['add', key, '/v', 'ProxyOverride', '/t', 'REG_SZ', '/d', _proxyBypassList, '/f']),
-        ]);
-      }
-      final res = await Process.run('reg', [
-        'add',
-        key,
-        '/v',
-        'ProxyEnable',
-        '/t',
-        'REG_DWORD',
-        '/d',
-        enabled ? '1' : '0',
-        '/f',
-      ]);
-      if (res.exitCode != 0) {
-        debugPrint('Не удалось записать ProxyEnable=${enabled ? 1 : 0}: ${res.stderr}');
-      }
-      _systemProxyEnabled = enabled;
-      _notifyWinInetProxyChanged();
-    } catch (e) {
-      debugPrint('Не удалось изменить системный прокси: $e');
-    }
-  }
+  Future<void> cleanupStaleSystemProxy() => _platform.cleanupStaleProxy(
+        () => _waitForProxyReady(timeout: const Duration(milliseconds: 250)),
+      );
 
   /// Возвращает список селекторов Mihomo: при запущенном ядре — живое состояние
   /// с external-controller (127.0.0.1:9090), иначе — из локального конфига провайдера.

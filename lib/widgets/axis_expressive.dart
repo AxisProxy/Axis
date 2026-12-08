@@ -245,15 +245,17 @@ class _AxisConnectButtonState extends State<AxisConnectButton>
                                           fontWeight: FontWeight.w700,
                                         ),
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    widget.sublabel,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textTheme.bodySmall?.copyWith(
-                                      color: primaryFg.withValues(alpha: 0.82),
+                                  if (widget.sublabel.trim().isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      widget.sublabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.bodySmall?.copyWith(
+                                        color: primaryFg.withValues(alpha: 0.82),
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -410,8 +412,13 @@ class AxisSelectionBadge extends StatelessWidget {
 /// (`Cookie9Sided`) when connected, while keeping the center icon upright.
 class AxisCoreEmblem extends StatefulWidget {
   final bool isConnected;
+  final double size;
 
-  const AxisCoreEmblem({super.key, required this.isConnected});
+  const AxisCoreEmblem({
+    super.key,
+    required this.isConnected,
+    this.size = 112,
+  });
 
   @override
   State<AxisCoreEmblem> createState() => _AxisCoreEmblemState();
@@ -500,39 +507,42 @@ class _AxisCoreEmblemState extends State<AxisCoreEmblem>
         ? cs.primary.withValues(alpha: 0.45)
         : cs.outlineVariant;
 
+    final scale = widget.size / 112.0;
     return SizedBox(
-      width: 112,
-      height: 112,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          AnimatedBuilder(
-            animation: Listenable.merge([_morphAnim, _angle]),
-            builder: (context, _) {
-              final progress = _morphAnim.value;
-              return Transform.rotate(
-                angle: _angle.value,
-                child: CustomPaint(
-                  size: const Size.square(104),
-                  painter: _CookieEmblemPainter(
-                    progress: progress,
-                    fillColor: fillColor,
-                    ringColor: ringColor,
+      width: widget.size,
+      height: widget.size,
+      child: RepaintBoundary(
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            AnimatedBuilder(
+              animation: Listenable.merge([_morphAnim, _angle]),
+              builder: (context, _) {
+                final progress = _morphAnim.value;
+                return Transform.rotate(
+                  angle: _angle.value,
+                  child: CustomPaint(
+                    size: Size.square(104 * scale),
+                    painter: _CookieEmblemPainter(
+                      progress: progress,
+                      fillColor: fillColor,
+                      ringColor: ringColor,
+                    ),
                   ),
-                ),
-              );
-            },
-          ),
-          Icon(
-            widget.isConnected
-                ? Icons.vpn_lock_rounded
-                : Icons.shield_outlined,
-            size: 40,
-            color: widget.isConnected
-                ? cs.onPrimaryContainer
-                : cs.onSurfaceVariant,
-          ),
-        ],
+                );
+              },
+            ),
+            Icon(
+              widget.isConnected
+                  ? Icons.vpn_lock_rounded
+                  : Icons.shield_outlined,
+              size: 40 * scale,
+              color: widget.isConnected
+                  ? cs.onPrimaryContainer
+                  : cs.onSurfaceVariant,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -626,7 +636,7 @@ class _AxisCornerCookieState extends State<AxisCornerCookie>
   @override
   void initState() {
     super.initState();
-    _currentRevPerSec = widget.isConnected ? (1.0 / 12.0) : (1.0 / 72.0);
+    _currentRevPerSec = widget.isConnected ? (1.0 / 12.0) : 0.0;
     _ticker = createTicker((elapsed) {
       if (_lastElapsed == Duration.zero) {
         _lastElapsed = elapsed;
@@ -635,16 +645,32 @@ class _AxisCornerCookieState extends State<AxisCornerCookie>
       final dt = (elapsed - _lastElapsed).inMicroseconds / 1e6;
       _lastElapsed = elapsed;
       if (dt <= 0 || dt > 0.5) return;
-      // 12s per revolution when connected (synced with AxisCoreEmblem),
-      // 72s per revolution when idle for a very slow ambient drift,
-      // with smooth exponential ramp-up / ramp-down.
-      final targetRevPerSec = widget.isConnected ? (1.0 / 12.0) : (1.0 / 72.0);
+      // 12s per revolution when connected (synced with AxisCoreEmblem);
+      // smoothly ramps down to stop when idle to avoid constant mobile GPU repaints.
+      final targetRevPerSec = widget.isConnected ? (1.0 / 12.0) : 0.0;
       final lerpFactor = 1.0 - math.exp(-dt * 3.0);
       _currentRevPerSec += (targetRevPerSec - _currentRevPerSec) * lerpFactor;
+      if (!widget.isConnected && _currentRevPerSec < 0.0002) {
+        _currentRevPerSec = 0.0;
+        _ticker.stop();
+        _lastElapsed = Duration.zero;
+        return;
+      }
       _angle.value =
           (_angle.value + dt * _currentRevPerSec * 2 * math.pi) % (2 * math.pi);
     });
-    _ticker.start();
+    if (widget.isConnected) {
+      _ticker.start();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AxisCornerCookie oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isConnected && !oldWidget.isConnected && !_ticker.isActive) {
+      _lastElapsed = Duration.zero;
+      _ticker.start();
+    }
   }
 
   @override
@@ -665,15 +691,15 @@ class _AxisCornerCookieState extends State<AxisCornerCookie>
         : cs.outlineVariant.withValues(alpha: 0.25);
 
     return IgnorePointer(
-      child: ValueListenableBuilder<double>(
-        valueListenable: _angle,
-        builder: (context, angle, child) {
-          return Transform.rotate(
-            angle: angle,
-            child: child,
-          );
-        },
-        child: RepaintBoundary(
+      child: RepaintBoundary(
+        child: ValueListenableBuilder<double>(
+          valueListenable: _angle,
+          builder: (context, angle, child) {
+            return Transform.rotate(
+              angle: angle,
+              child: child,
+            );
+          },
           child: CustomPaint(
             size: Size.square(widget.size),
             painter: _CookieEmblemPainter(
@@ -833,6 +859,8 @@ class AxisConnectedButtonItem {
   final IconData? icon;
   final Widget? leading;
   final String label;
+  final String? tooltip;
+  final bool showLabel;
   final bool selected;
   final VoidCallback? onPressed;
 
@@ -840,6 +868,8 @@ class AxisConnectedButtonItem {
     this.icon,
     this.leading,
     required this.label,
+    this.tooltip,
+    this.showLabel = true,
     this.selected = false,
     this.onPressed,
   });
@@ -883,9 +913,10 @@ class AxisConnectedButtonRow extends StatelessWidget {
                   ? cs.onPrimaryContainer
                   : cs.onSurfaceVariant;
 
-              return AnimatedContainer(
-                duration: MdMotion.defaultSpatialDuration,
-                curve: MdMotion.expressiveDefaultSpatial,
+              final hasLabel = item.showLabel && item.label.trim().isNotEmpty;
+              final button = AnimatedContainer(
+                duration: MdMotion.defaultEffectsDuration,
+                curve: Curves.easeOutCubic,
                 decoration: BoxDecoration(
                   color: bg,
                   borderRadius: radius,
@@ -897,8 +928,8 @@ class AxisConnectedButtonRow extends StatelessWidget {
                     onTap: item.onPressed,
                     borderRadius: radius,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: hasLabel ? 14 : 18,
                         vertical: 10,
                       ),
                       child: Row(
@@ -906,26 +937,31 @@ class AxisConnectedButtonRow extends StatelessWidget {
                         children: [
                           if (item.leading != null) ...[
                             item.leading!,
-                            const SizedBox(width: 8),
+                            if (hasLabel) const SizedBox(width: 8),
                           ] else if (item.icon != null) ...[
-                            Icon(item.icon, size: 17, color: fg),
-                            const SizedBox(width: 8),
+                            Icon(item.icon, size: 18, color: fg),
+                            if (hasLabel) const SizedBox(width: 8),
                           ],
-                          Text(
-                            item.label,
-                            style: textTheme.labelLarge?.copyWith(
-                              color: fg,
-                              fontWeight: item.selected
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
+                          if (hasLabel)
+                            Text(
+                              item.label,
+                              style: textTheme.labelLarge?.copyWith(
+                                color: fg,
+                                fontWeight: item.selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ),
                   ),
                 ),
               );
+              final tip = item.tooltip ?? item.label;
+              return (!hasLabel && tip.isNotEmpty)
+                  ? Tooltip(message: tip, child: button)
+                  : button;
             }(),
           ],
         ],
@@ -1038,20 +1074,22 @@ class _AxisProxyGroupCardState extends State<AxisProxyGroupCard> {
             ),
           ),
           AnimatedSize(
-            duration: MdMotion.defaultSpatialDuration,
-            curve: MdMotion.expressiveDefaultSpatial,
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
             alignment: Alignment.topCenter,
             child: isOpen
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      MdSpacing.xs,
-                      0,
-                      MdSpacing.xs,
-                      MdSpacing.xs,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: widget.childrenBuilder(context),
+                ? RepaintBoundary(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        MdSpacing.xs,
+                        0,
+                        MdSpacing.xs,
+                        MdSpacing.xs,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: widget.childrenBuilder(context),
+                      ),
                     ),
                   )
                 : const SizedBox.shrink(),
@@ -1495,20 +1533,25 @@ class AxisFloatingNavBar extends StatelessWidget {
         height: 64,
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         decoration: BoxDecoration(
+          color: cs.surfaceContainerLow.withValues(alpha: 0.96),
           borderRadius: BorderRadius.circular(28),
           border: Border.all(
             color: cs.outlineVariant.withValues(alpha: 0.45),
             width: 1,
           ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.14),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(27),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: Container(
-              color: cs.surfaceContainerLow.withValues(alpha: 0.80),
-              padding: const EdgeInsets.all(6),
-              child: LayoutBuilder(
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: LayoutBuilder(
           builder: (context, constraints) {
             final slotWidth = constraints.maxWidth / destinations.length;
             return Stack(
@@ -1582,7 +1625,6 @@ class AxisFloatingNavBar extends StatelessWidget {
           },
         ),
       ),
-    ),
     ),
     ),
     );
@@ -1857,6 +1899,203 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
     final textTheme = Theme.of(context).textTheme;
     final s = AxisStrings.of(_language);
     final forward = _step >= _prevStep;
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+
+    final stepHeader = Row(
+      children: [
+        AnimatedRotation(
+          turns: _step * 0.11,
+          duration: MdMotion.defaultSpatialDuration,
+          curve: MdMotion.expressiveDefaultSpatial,
+          child: SizedBox(
+            width: isCompact ? 56 : 68,
+            height: isCompact ? 56 : 68,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                CustomPaint(
+                  size: Size.square(isCompact ? 56 : 68),
+                  painter: _CookieEmblemPainter(
+                    progress: 1.0,
+                    fillColor: cs.primaryContainer,
+                    ringColor: cs.primary.withValues(alpha: 0.35),
+                  ),
+                ),
+                AnimatedRotation(
+                  turns: -_step * 0.11,
+                  duration: MdMotion.defaultSpatialDuration,
+                  curve: MdMotion.expressiveDefaultSpatial,
+                  child: AnimatedSwitcher(
+                    duration: MdMotion.fastSpatialDuration,
+                    transitionBuilder: (child, anim) => ScaleTransition(
+                      scale: anim,
+                      child: FadeTransition(opacity: anim, child: child),
+                    ),
+                    child: Icon(
+                      _stepIcon(_step),
+                      key: ValueKey(_step),
+                      size: isCompact ? 24 : 28,
+                      color: cs.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: MdSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: cs.secondaryContainer,
+                  borderRadius: MdShape.fullRadius,
+                ),
+                child: Text(
+                  '${_step + 1} / 3',
+                  style: textTheme.labelMedium?.copyWith(
+                    color: cs.onSecondaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              AxisWavyLinearProgressIndicator(
+                value: _isBusy ? 0.92 : (_step + 1) / 3.0,
+                height: 12,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final stepBody = AnimatedSize(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 220),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, anim) {
+          final isIncoming = child.key == ValueKey(_step);
+          final dir = forward ? 1.0 : -1.0;
+          final begin = isIncoming
+              ? Offset(0.04 * dir, 0.0)
+              : Offset(-0.04 * dir, 0.0);
+          return FadeTransition(
+            opacity: anim,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: begin,
+                end: Offset.zero,
+              ).animate(anim),
+              child: child,
+            ),
+          );
+        },
+        child: KeyedSubtree(
+          key: ValueKey(_step),
+          child: _buildStepBody(cs, textTheme, s, isCompact: isCompact),
+        ),
+      ),
+    );
+
+    final actionBar = SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          if (_step > 0)
+            TextButton.icon(
+              onPressed: _isBusy ? null : () => _goToStep(_step - 1),
+              icon: const Icon(Icons.arrow_back_rounded),
+              label: Text(s.back),
+            )
+          else
+            const SizedBox.shrink(),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_step < 2)
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: MdShape.fullRadius,
+                    ),
+                  ),
+                  onPressed: _isBusy ? null : () => _goToStep(_step + 1),
+                  icon: const Icon(Icons.arrow_forward_rounded),
+                  label: Text(
+                    s.continueBtn,
+                    style: textTheme.emphasizedLabelLarge?.copyWith(
+                      color: cs.onPrimary,
+                    ),
+                  ),
+                )
+              else ...[
+                TextButton(
+                  onPressed: _isBusy
+                      ? null
+                      : () async {
+                          setState(() => _isBusy = true);
+                          await widget.onFinish(null);
+                        },
+                  child: Text(s.wizardSkip),
+                ),
+                const SizedBox(width: MdSpacing.xs),
+                Flexible(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isCompact ? 14 : 20,
+                        vertical: 14,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: MdShape.fullRadius,
+                      ),
+                    ),
+                    onPressed: (_isBusy || _urlController.text.trim().isEmpty)
+                        ? null
+                        : () => _handleImportAndFinish(s),
+                    icon: _isBusy
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.check_rounded),
+                    label: Text(
+                      s.wizardImportAndFinish,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.emphasizedLabelLarge?.copyWith(
+                        color: (_isBusy || _urlController.text.trim().isEmpty)
+                            ? null
+                            : cs.onPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
 
     return Scaffold(
       backgroundColor: cs.surface,
@@ -1866,246 +2105,80 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
           const Positioned(
             top: -95,
             left: -95,
-            child: AxisCornerCookie(isConnected: false, size: 340),
+            child: AxisCornerCookie(isConnected: false, size: 320),
           ),
           const Positioned(
             bottom: -115,
             right: -115,
-            child: AxisCornerCookie(isConnected: true, size: 360),
+            child: AxisCornerCookie(isConnected: false, size: 340),
           ),
           SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(MdSpacing.lg),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: Card(
-                    elevation: 0,
-                    color: cs.surfaceContainerLow,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(32),
-                      side: BorderSide(
-                        color: cs.outlineVariant.withValues(alpha: 0.55),
-                        width: 1,
-                      ),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(MdSpacing.lg),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
+            child: isCompact
+                ? LayoutBuilder(
+                    builder: (context, constraints) {
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: (constraints.maxHeight - 40)
+                                .clamp(0.0, double.infinity),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              AnimatedRotation(
-                                turns: _step * 0.11,
-                                duration: MdMotion.defaultSpatialDuration,
-                                curve: MdMotion.expressiveDefaultSpatial,
-                                child: SizedBox(
-                                  width: 68,
-                                  height: 68,
-                                  child: Stack(
-                                    alignment: Alignment.center,
-                                    children: [
-                                      CustomPaint(
-                                        size: const Size.square(68),
-                                        painter: _CookieEmblemPainter(
-                                          progress: 1.0,
-                                          fillColor: cs.primaryContainer,
-                                          ringColor: cs.primary.withValues(
-                                            alpha: 0.35,
-                                          ),
-                                        ),
-                                      ),
-                                      AnimatedRotation(
-                                        turns: -_step * 0.11,
-                                        duration:
-                                            MdMotion.defaultSpatialDuration,
-                                        curve: MdMotion.expressiveDefaultSpatial,
-                                        child: AnimatedSwitcher(
-                                          duration:
-                                              MdMotion.fastSpatialDuration,
-                                          transitionBuilder: (child, anim) =>
-                                              ScaleTransition(
-                                                scale: anim,
-                                                child: FadeTransition(
-                                                  opacity: anim,
-                                                  child: child,
-                                                ),
-                                              ),
-                                          child: Icon(
-                                            _stepIcon(_step),
-                                            key: ValueKey(_step),
-                                            size: 28,
-                                            color: cs.primary,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  stepHeader,
+                                  const SizedBox(height: MdSpacing.lg),
+                                  stepBody,
+                                ],
                               ),
-                              const SizedBox(width: MdSpacing.md),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: cs.secondaryContainer,
-                                        borderRadius: MdShape.fullRadius,
-                                      ),
-                                      child: Text(
-                                        '${_step + 1} / 3',
-                                        style: textTheme.labelMedium?.copyWith(
-                                          color: cs.onSecondaryContainer,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    AxisWavyLinearProgressIndicator(
-                                      value: _isBusy
-                                          ? 0.92
-                                          : (_step + 1) / 3.0,
-                                      height: 12,
-                                    ),
-                                  ],
-                                ),
+                              Padding(
+                                padding: const EdgeInsets.only(top: MdSpacing.lg),
+                                child: actionBar,
                               ),
                             ],
                           ),
-                          const SizedBox(height: MdSpacing.lg),
-                          AnimatedSize(
-                            duration: MdMotion.defaultSpatialDuration,
-                            curve: MdMotion.expressiveDefaultSpatial,
-                            alignment: Alignment.topCenter,
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 260),
-                              switchInCurve: MdMotion.emphasizedDecelerate,
-                              switchOutCurve: MdMotion.emphasizedAccelerate,
-                              transitionBuilder: (child, anim) {
-                                final isIncoming =
-                                    child.key == ValueKey(_step);
-                                final dir = forward ? 1.0 : -1.0;
-                                final begin = isIncoming
-                                    ? Offset(0.05 * dir, 0.0)
-                                    : Offset(-0.05 * dir, 0.0);
-                                return FadeTransition(
-                                  opacity: anim,
-                                  child: SlideTransition(
-                                    position: Tween<Offset>(
-                                      begin: begin,
-                                      end: Offset.zero,
-                                    ).animate(anim),
-                                    child: child,
-                                  ),
-                                );
-                              },
-                              child: KeyedSubtree(
-                                key: ValueKey(_step),
-                                child: _buildStepBody(cs, textTheme, s),
-                              ),
+                        ),
+                      );
+                    },
+                  )
+                : Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(MdSpacing.lg),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        child: Card(
+                          elevation: 0,
+                          color: cs.surfaceContainerLow,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(32),
+                            side: BorderSide(
+                              color: cs.outlineVariant.withValues(alpha: 0.55),
+                              width: 1,
                             ),
                           ),
-                          const SizedBox(height: MdSpacing.lg),
-                          Row(
-                            children: [
-                              if (_step > 0)
-                                TextButton.icon(
-                                  onPressed: _isBusy
-                                      ? null
-                                      : () => _goToStep(_step - 1),
-                                  icon: const Icon(Icons.arrow_back_rounded),
-                                  label: Text(s.back),
-                                )
-                              else
-                                const SizedBox.shrink(),
-                              const Spacer(),
-                              if (_step < 2)
-                                FilledButton.icon(
-                                  style: FilledButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 20,
-                                      vertical: 14,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: MdShape.fullRadius,
-                                    ),
-                                  ),
-                                  onPressed: _isBusy
-                                      ? null
-                                      : () => _goToStep(_step + 1),
-                                  icon: const Icon(
-                                    Icons.arrow_forward_rounded,
-                                  ),
-                                  label: Text(
-                                    s.continueBtn,
-                                    style: textTheme.emphasizedLabelLarge
-                                        ?.copyWith(color: cs.onPrimary),
-                                  ),
-                                )
-                              else ...[
-                                TextButton(
-                                  onPressed: _isBusy
-                                      ? null
-                                      : () async {
-                                          setState(() => _isBusy = true);
-                                          await widget.onFinish(null);
-                                        },
-                                  child: Text(s.wizardSkip),
-                                ),
-                                const SizedBox(width: MdSpacing.xs),
-                                FilledButton.icon(
-                                  style: FilledButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 20,
-                                      vertical: 14,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: MdShape.fullRadius,
-                                    ),
-                                  ),
-                                  onPressed: (_isBusy ||
-                                          _urlController.text.trim().isEmpty)
-                                      ? null
-                                      : () => _handleImportAndFinish(s),
-                                  icon: _isBusy
-                                      ? const SizedBox(
-                                          width: 16,
-                                          height: 16,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Icon(Icons.check_rounded),
-                                  label: Text(
-                                    s.wizardImportAndFinish,
-                                    style: textTheme.emphasizedLabelLarge
-                                        ?.copyWith(
-                                          color: (_isBusy ||
-                                                  _urlController.text
-                                                      .trim()
-                                                      .isEmpty)
-                                              ? null
-                                              : cs.onPrimary,
-                                        ),
-                                  ),
-                                ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(MdSpacing.lg),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                stepHeader,
+                                const SizedBox(height: MdSpacing.lg),
+                                stepBody,
+                                const SizedBox(height: MdSpacing.lg),
+                                actionBar,
                               ],
-                            ],
+                            ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
-            ),
           ),
         ],
       ),
@@ -2115,8 +2188,13 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
   Widget _buildStepBody(
     ColorScheme cs,
     TextTheme textTheme,
-    AxisStrings s,
-  ) {
+    AxisStrings s, {
+    bool isCompact = false,
+  }) {
+    final titleStyle = (isCompact
+            ? textTheme.headlineSmall
+            : textTheme.headlineMedium)
+        ?.copyWith(fontWeight: FontWeight.w700, color: cs.onSurface);
     switch (_step) {
       case 0:
         final langs = <(String, String, String)>[
@@ -2129,10 +2207,7 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
           children: [
             Text(
               s.welcomeTitle,
-              style: textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: cs.onSurface,
-              ),
+              style: titleStyle,
             ),
             const SizedBox(height: 6),
             Text(
@@ -2245,10 +2320,7 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
           children: [
             Text(
               s.appearance,
-              style: textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: cs.onSurface,
-              ),
+              style: titleStyle,
             ),
             const SizedBox(height: 6),
             Text(
@@ -2389,16 +2461,18 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: MdSpacing.xs),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(s.useWallpaperAccent),
-                    value: _useSystemAccent,
-                    onChanged: (v) {
-                      setState(() => _useSystemAccent = v);
-                      widget.onAccentChanged(_seedColor, v);
-                    },
-                  ),
+                  if (widget.hasSystemAccent) ...[
+                    const SizedBox(height: MdSpacing.xs),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(s.useWallpaperAccent),
+                      value: _useSystemAccent,
+                      onChanged: (v) {
+                        setState(() => _useSystemAccent = v);
+                        widget.onAccentChanged(_seedColor, v);
+                      },
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -2411,10 +2485,7 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
           children: [
             Text(
               s.wizardSubTitle,
-              style: textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: cs.onSurface,
-              ),
+              style: titleStyle,
             ),
             const SizedBox(height: 6),
             Text(
@@ -2435,6 +2506,8 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
                   TextField(
                     controller: _urlController,
                     enabled: !_isBusy,
+                    keyboardType: TextInputType.url,
+                    textInputAction: TextInputAction.next,
                     onChanged: (_) => setState(() => _errorText = null),
                     decoration: InputDecoration(
                       labelText: s.subUrl,
@@ -2456,6 +2529,7 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
                   TextField(
                     controller: _nameController,
                     enabled: !_isBusy,
+                    textInputAction: TextInputAction.done,
                     decoration: InputDecoration(
                       labelText: s.subscriptionName,
                       prefixIcon: const Icon(Icons.label_outline_rounded),

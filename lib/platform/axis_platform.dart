@@ -1,0 +1,71 @@
+import 'dart:io';
+import 'package:material_ui/material_ui.dart';
+import 'android_platform.dart';
+import 'windows_platform.dart';
+
+/// Платформенный адаптер, изолирующий специфику Windows и Android
+/// от общего ядра Mihomo и интерфейса Material 3 Expressive.
+abstract class AxisPlatform {
+  static AxisPlatform? _instance;
+
+  static AxisPlatform get instance =>
+      _instance ??= Platform.isWindows ? WindowsAxisPlatform() : AndroidAxisPlatform();
+
+  /// Возможности платформы (capabilities) для адаптации UI без проверок ОС.
+  bool get supportsProxyModes;
+  bool get supportsSystemService;
+  bool get supportsSystemTray;
+  bool get supportsAutoStart;
+  bool get supportsStartMinimized;
+  bool get supportsSelfUpdate;
+  bool get supportsWindowControls;
+
+  /// Системный акцент: DWM на Windows, Monet (Android 12+) на Android.
+  Future<Color?> getSystemAccentColor();
+
+  /// Поиск бинарника ядра (`mihomo.exe` или `libmihomo.so`).
+  Future<String?> resolveMihomoBinaryPath(String dataDir);
+
+  /// Запуск процесса Mihomo (или через Windows-службу AxisService).
+  Future<bool> startCoreProcess({
+    required String mihomoPath,
+    required String dataDir,
+    required String configPath,
+    required Future<bool> Function() waitForReady,
+    required void Function(int exitCode) onUnexpectedExit,
+    void Function(String line)? onStdout,
+    void Function(String line)? onStderr,
+  });
+
+  /// Принудительная остановка процесса ядра.
+  Future<void> stopCoreProcess();
+
+  /// Запущено ли ядро сейчас.
+  bool get isCoreRunning;
+
+  /// Действия после старта ядра (системный прокси на Windows, VpnService на Android).
+  Future<bool> onAfterCoreStarted(String mode);
+
+  /// Действия при остановке ядра (сброс системного прокси или остановка VpnService).
+  Future<void> onAfterCoreStopped();
+
+  /// Жив ли туннель/VPN на уровне ОС.
+  Future<bool> isVpnOrCoreAlive() async => isCoreRunning;
+
+  /// Очистка зависшего системного прокси при старте (Windows).
+  Future<void> cleanupStaleProxy(Future<bool> Function() isPortOpen) async {}
+
+  /// Служба Windows (`AxisService`).
+  Future<bool> isServiceAvailable() async => true;
+  Future<bool> isServiceInstalled() async => false;
+  Future<bool> installAndStartService({
+    void Function(String step, double progress)? onProgress,
+  }) async =>
+      false;
+  Future<bool> uninstallService() async => false;
+  Future<bool> isRunningAsAdmin() async => true;
+  Future<void> setAutoStart(bool enabled) async {}
+
+  /// Аргументы для `ping` на текущей ОС.
+  List<String> pingArgs(String host);
+}
