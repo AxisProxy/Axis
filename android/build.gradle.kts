@@ -21,6 +21,15 @@ subprojects {
 
 subprojects {
     if (project.name == "flutter_js") {
+        plugins.withId("com.android.library") {
+            extensions.configure<com.android.build.api.variant.LibraryAndroidComponentsExtension> {
+                finalizeDsl { ext ->
+                    if ((ext.compileSdk ?: 0) < 35) {
+                        ext.compileSdk = 35
+                    }
+                }
+            }
+        }
         tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile::class.java).configureEach {
             compilerOptions {
                 jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
