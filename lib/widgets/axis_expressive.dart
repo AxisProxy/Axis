@@ -175,7 +175,7 @@ class _AxisConnectButtonState extends State<AxisConnectButton>
                   AnimatedBuilder(
                     animation: _shimmerCtrl,
                     builder: (context, _) {
-                      final t = _shimmerCtrl.value * 2.4 - 0.7;
+                      final t = _shimmerCtrl.value * 3.2 - 1.6;
                       return DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
