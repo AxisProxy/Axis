@@ -29,3 +29,8 @@ LICENSE
 *.tmp
 *.swp
 axis-mobile/
+
+# Android signing
+android/key.properties
+*.jks
+*.keystore
