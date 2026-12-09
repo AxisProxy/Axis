@@ -1,6 +1,10 @@
 package com.hrdcoreee.axis
 
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -30,6 +34,10 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "axis/native"
         private const val VPN_REQUEST_CODE = 1001
+        private const val INSTALL_PERMISSION_REQUEST_CODE = 1002
+        private const val UPDATE_CHANNEL_ID = "axis_updates_channel"
+        private const val UPDATE_NOTIFICATION_ID = 2
+        private const val EXTRA_INSTALL_APK_PATH = "install_apk_path"
     }
 
     private var pendingVpnResult: MethodChannel.Result? = null
@@ -39,6 +47,7 @@ class MainActivity : FlutterActivity() {
     private var pendingServerName: String? = null
     private var pendingSplitMode: String = "off"
     private var pendingSplitPackages: ArrayList<String> = arrayListOf()
+    private var pendingInstallApkPath: String? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -88,6 +97,26 @@ class MainActivity : FlutterActivity() {
                         result.success(true)
                     }
                     "getUpdateCacheDir" -> result.success(cacheDir.absolutePath)
+                    "showUpdateProgress" -> {
+                        val title = call.argument<String>("title") ?: "Axis"
+                        val text = call.argument<String>("text") ?: ""
+                        val progress = call.argument<Int>("progress") ?: 0
+                        val indeterminate = call.argument<Boolean>("indeterminate") ?: false
+                        showUpdateProgressNotification(title, text, progress, indeterminate)
+                        result.success(true)
+                    }
+                    "showUpdateReady" -> {
+                        val title = call.argument<String>("title") ?: "Axis"
+                        val text = call.argument<String>("text") ?: ""
+                        val path = call.argument<String>("path")
+                        showUpdateReadyNotification(title, text, path)
+                        result.success(true)
+                    }
+                    "cancelUpdateNotification" -> {
+                        getSystemService(NotificationManager::class.java)
+                            ?.cancel(UPDATE_NOTIFICATION_ID)
+                        result.success(true)
+                    }
                     "installApk" -> {
                         val path = call.argument<String>("path")
                         result.success(handleInstallApk(path))
@@ -136,23 +165,99 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun ensureUpdateNotificationChannel() {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(UPDATE_CHANNEL_ID) == null) {
+            val channel = NotificationChannel(
+                UPDATE_CHANNEL_ID,
+                "App Updates",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun showUpdateProgressNotification(
+        title: String,
+        text: String,
+        progress: Int,
+        indeterminate: Boolean
+    ) {
+        ensureUpdateNotificationChannel()
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val contentIntent = PendingIntent.getActivity(
+            this,
+            10,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = Notification.Builder(this, UPDATE_CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSmallIcon(R.drawable.ic_stat_axis)
+            .setContentIntent(contentIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(100, progress.coerceIn(0, 100), indeterminate)
+            .build()
+        manager.notify(UPDATE_NOTIFICATION_ID, notification)
+    }
+
+    private fun showUpdateReadyNotification(title: String, text: String, path: String?) {
+        ensureUpdateNotificationChannel()
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            if (!path.isNullOrBlank()) {
+                putExtra(EXTRA_INSTALL_APK_PATH, path)
+            }
+        }
+        val contentIntent = PendingIntent.getActivity(
+            this,
+            11,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = Notification.Builder(this, UPDATE_CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setSmallIcon(R.drawable.ic_stat_axis)
+            .setContentIntent(contentIntent)
+            .setAutoCancel(true)
+            .build()
+        manager.notify(UPDATE_NOTIFICATION_ID, notification)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val apkPath = intent.getStringExtra(EXTRA_INSTALL_APK_PATH)
+        if (!apkPath.isNullOrBlank()) {
+            handleInstallApk(apkPath)
+        }
+    }
+
     private fun handleInstallApk(path: String?): String {
         if (path.isNullOrBlank()) return "error"
         val apkFile = File(path)
         if (!apkFile.exists()) return "error"
 
         if (!packageManager.canRequestPackageInstalls()) {
+            pendingInstallApkPath = path
             val settingsIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:$packageName")
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(settingsIntent)
+            )
+            @Suppress("DEPRECATION")
+            startActivityForResult(settingsIntent, INSTALL_PERMISSION_REQUEST_CODE)
             return "permission_required"
         }
 
         return try {
+            getSystemService(NotificationManager::class.java)
+                ?.cancel(UPDATE_NOTIFICATION_ID)
             val contentUri = FileProvider.getUriForFile(
                 this,
                 "$packageName.fileprovider",
@@ -319,6 +424,12 @@ class MainActivity : FlutterActivity() {
                 res?.success(true)
             } else {
                 res?.success(false)
+            }
+        } else if (requestCode == INSTALL_PERMISSION_REQUEST_CODE) {
+            val apkPath = pendingInstallApkPath
+            pendingInstallApkPath = null
+            if (!apkPath.isNullOrBlank() && packageManager.canRequestPackageInstalls()) {
+                handleInstallApk(apkPath)
             }
         }
     }

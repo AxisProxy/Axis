@@ -628,6 +628,11 @@ class _MainNavigationState extends State<MainNavigation>
 
   Future<void> _checkForUpdates({bool silent = false}) async {
     if (!_platform.supportsSelfUpdate || _isCheckingUpdates) return;
+    final ongoing = UpdaterService.activeDownload.value;
+    if (ongoing != null && ongoing.isRunning) {
+      await _showUpdateDialog(ongoing.info);
+      return;
+    }
     if (mounted) {
       setState(() => _isCheckingUpdates = true);
     }
@@ -654,171 +659,179 @@ class _MainNavigationState extends State<MainNavigation>
 
   Future<void> _showUpdateDialog(AppUpdateInfo info) async {
     if (!mounted) return;
-    bool isUpdating = false;
-    double progress = 0.0;
-    String stageText = s.updateDownloading;
-    String? errorMsg;
+    String? statusMsg;
+    bool statusIsError = false;
 
     await showDialog<void>(
       context: context,
-      barrierDismissible: false,
+      barrierDismissible: true,
       builder: (ctx) {
         final cs = Theme.of(ctx).colorScheme;
         final textTheme = Theme.of(ctx).textTheme;
         return StatefulBuilder(
           builder: (dialogCtx, setDialogState) {
-            return PopScope(
-              canPop: !isUpdating,
-              child: AlertDialog(
-                shape: RoundedRectangleBorder(
-                  borderRadius: MdShape.extraLargeRadius,
-                ),
-                title: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: cs.primaryContainer,
-                        borderRadius: MdShape.mediumRadius,
+            return ValueListenableBuilder<UpdateDownloadState?>(
+              valueListenable: UpdaterService.activeDownload,
+              builder: (context, dlState, _) {
+                final isUpdating = dlState?.isRunning == true;
+                final progress = dlState?.progress ?? 0.0;
+                final stageText = dlState?.stage == 'installing'
+                    ? s.updateInstalling
+                    : s.updateDownloading;
+                return AlertDialog(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: MdShape.extraLargeRadius,
+                  ),
+                  title: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: cs.primaryContainer,
+                          borderRadius: MdShape.mediumRadius,
+                        ),
+                        child: Icon(
+                          Icons.system_update_rounded,
+                          color: cs.primary,
+                        ),
                       ),
-                      child: Icon(
-                        Icons.system_update_rounded,
-                        color: cs.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            s.updateAvailable,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'v${info.currentVersion} → v${info.latestVersion}',
-                            style: textTheme.labelMedium?.copyWith(
-                              color: cs.primary,
-                              fontWeight: FontWeight.w700,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.updateAvailable,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                content: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 440),
-                  child: SizedBox(
-                    width: double.maxFinite,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (info.releaseNotes.isNotEmpty && !isUpdating)
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxHeight: 220),
-                            child: Container(
-                              padding: const EdgeInsets.all(MdSpacing.sm),
-                              decoration: BoxDecoration(
-                                color: cs.surfaceContainerHigh,
-                                borderRadius: MdShape.mediumRadius,
+                            const SizedBox(height: 2),
+                            Text(
+                              'v${info.currentVersion} → v${info.latestVersion}',
+                              style: textTheme.labelMedium?.copyWith(
+                                color: cs.primary,
+                                fontWeight: FontWeight.w700,
                               ),
-                              child: SingleChildScrollView(
-                                child: Text(
-                                  info.releaseNotes,
-                                  style: textTheme.bodySmall?.copyWith(
-                                    color: cs.onSurfaceVariant,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  content: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: SizedBox(
+                      width: double.maxFinite,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (info.releaseNotes.isNotEmpty && !isUpdating)
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 220),
+                              child: Container(
+                                padding: const EdgeInsets.all(MdSpacing.sm),
+                                decoration: BoxDecoration(
+                                  color: cs.surfaceContainerHigh,
+                                  borderRadius: MdShape.mediumRadius,
+                                ),
+                                child: SingleChildScrollView(
+                                  child: Text(
+                                    info.releaseNotes,
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: cs.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                        if (isUpdating) ...[
-                          Text(
-                            stageText,
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: cs.onSurfaceVariant,
+                          if (isUpdating) ...[
+                            Text(
+                              stageText,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: cs.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: MdSpacing.sm),
-                          AxisWavyLinearProgressIndicator(
-                            value: progress,
-                            height: 14,
-                          ),
+                            const SizedBox(height: MdSpacing.sm),
+                            AxisWavyLinearProgressIndicator(
+                              value: progress,
+                              height: 14,
+                            ),
+                          ],
+                          if (statusMsg != null) ...[
+                            const SizedBox(height: MdSpacing.sm),
+                            Text(
+                              statusMsg!,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: statusIsError ? cs.error : cs.primary,
+                              ),
+                            ),
+                          ],
                         ],
-                        if (errorMsg != null) ...[
-                          const SizedBox(height: MdSpacing.sm),
-                          Text(
-                            errorMsg!,
-                            style: textTheme.bodySmall?.copyWith(color: cs.error),
-                          ),
-                        ],
-                      ],
+                      ),
                     ),
                   ),
-                ),
-                actions: [
-                  if (!isUpdating)
+                  actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(ctx),
-                      child: Text(s.updateLater),
+                      child: Text(isUpdating ? s.updateMinimize : s.updateLater),
                     ),
-                  FilledButton.icon(
-                    onPressed: isUpdating
-                        ? null
-                        : () async {
-                            if (info.downloadUrl == null) {
-                              await launchUrl(Uri.parse(info.releaseUrl));
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              return;
-                            }
-                            setDialogState(() {
-                              isUpdating = true;
-                              progress = 0.05;
-                              stageText = s.updateDownloading;
-                              errorMsg = null;
-                            });
-                            final ok =
-                                await UpdaterService.downloadAndApplyUpdate(
-                              info,
-                              onProgress: (stage, p) {
-                                if (!dialogCtx.mounted) return;
-                                setDialogState(() {
-                                  progress = p;
-                                  stageText = stage == 'installing'
-                                      ? s.updateInstalling
-                                      : s.updateDownloading;
-                                });
-                              },
-                              beforeExit: () => _coreService.stop(),
-                            );
-                            if (ok && Platform.isAndroid && dialogCtx.mounted) {
-                              Navigator.pop(dialogCtx);
-                            } else if (!ok && dialogCtx.mounted) {
+                    FilledButton.icon(
+                      onPressed: isUpdating
+                          ? null
+                          : () async {
+                              if (info.downloadUrl == null) {
+                                await launchUrl(Uri.parse(info.releaseUrl));
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                return;
+                              }
                               setDialogState(() {
-                                isUpdating = false;
-                                errorMsg = s.updateFailed;
+                                statusMsg = null;
+                                statusIsError = false;
                               });
-                            }
-                          },
-                    icon: isUpdating
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Icon(
-                            info.downloadUrl != null
-                                ? Icons.download_rounded
-                                : Icons.open_in_new_rounded,
-                            size: 18,
-                          ),
-                    label: Text(s.updateDownloadInstall),
-                  ),
-                ],
-              ),
+                              final res =
+                                  await UpdaterService.downloadAndApplyUpdate(
+                                info,
+                                onProgress: (_, _) {},
+                                beforeExit: () => _coreService.stop(),
+                                androidNotifTitle:
+                                    '${s.updateNotifDownloading} v${info.latestVersion}',
+                                androidReadyTitle: s.updateNotifReadyTitle,
+                                androidReadyBody: s.updateNotifReadyBody,
+                              );
+                              if (!dialogCtx.mounted) return;
+                              if (res == UpdateApplyStatus.started &&
+                                  Platform.isAndroid) {
+                                Navigator.pop(dialogCtx);
+                              } else if (res ==
+                                  UpdateApplyStatus.permissionRequired) {
+                                setDialogState(() {
+                                  statusMsg = s.updateInstallPermissionHint;
+                                  statusIsError = false;
+                                });
+                              } else if (res == UpdateApplyStatus.failed) {
+                                setDialogState(() {
+                                  statusMsg = s.updateFailed;
+                                  statusIsError = true;
+                                });
+                              }
+                            },
+                      icon: isUpdating
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(
+                              info.downloadUrl != null
+                                  ? Icons.download_rounded
+                                  : Icons.open_in_new_rounded,
+                              size: 18,
+                            ),
+                      label: Text(s.updateDownloadInstall),
+                    ),
+                  ],
+                );
+              },
             );
           },
         );

@@ -26,6 +26,7 @@ class AxisStrings {
   final String noServersHint;
   final String splitTunneling, splitTunnelOff, splitTunnelBypass, splitTunnelOnly, splitTunnelDesc, splitTunnelSelectApps, splitTunnelSelectProcesses, splitTunnelShowSystem, splitTunnelAddProcessHint, splitTunnelSearchHint, splitTunnelRestartHint;
   final String liveMonitor, liveMonitorDesc, connectionsTab, logsTab, closeAllConnections, connectionsClosed, monitorOfflineHint, pauseStream, resumeStream, noConnectionsYet, noLogsYet;
+  final String updateMinimize, updateInstallPermissionHint, updateNotifDownloading, updateNotifReadyTitle, updateNotifReadyBody;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -66,6 +67,7 @@ class AxisStrings {
     required this.noServersHint,
     required this.splitTunneling, required this.splitTunnelOff, required this.splitTunnelBypass, required this.splitTunnelOnly, required this.splitTunnelDesc, required this.splitTunnelSelectApps, required this.splitTunnelSelectProcesses, required this.splitTunnelShowSystem, required this.splitTunnelAddProcessHint, required this.splitTunnelSearchHint, required this.splitTunnelRestartHint,
     required this.liveMonitor, required this.liveMonitorDesc, required this.connectionsTab, required this.logsTab, required this.closeAllConnections, required this.connectionsClosed, required this.monitorOfflineHint, required this.pauseStream, required this.resumeStream, required this.noConnectionsYet, required this.noLogsYet,
+    required this.updateMinimize, required this.updateInstallPermissionHint, required this.updateNotifDownloading, required this.updateNotifReadyTitle, required this.updateNotifReadyBody,
   });
 
   static AxisStrings en = AxisStrings(
@@ -134,6 +136,11 @@ class AxisStrings {
     resumeStream: 'Resume',
     noConnectionsYet: 'No active connections',
     noLogsYet: 'No logs yet',
+    updateMinimize: 'Minimize',
+    updateInstallPermissionHint: 'Allow app installs from this source in Settings and return to Axis — installation will start automatically.',
+    updateNotifDownloading: 'Downloading Axis update',
+    updateNotifReadyTitle: 'Axis update ready',
+    updateNotifReadyBody: 'Tap to install',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -203,6 +210,11 @@ class AxisStrings {
     resumeStream: 'Продолжить',
     noConnectionsYet: 'Нет активных соединений',
     noLogsYet: 'Логов пока нет',
+    updateMinimize: 'Свернуть',
+    updateInstallPermissionHint: 'Разрешите установку из этого источника в настройках и вернитесь в Axis — установка запустится автоматически.',
+    updateNotifDownloading: 'Загрузка обновления Axis',
+    updateNotifReadyTitle: 'Обновление Axis готово',
+    updateNotifReadyBody: 'Нажмите, чтобы установить',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -271,6 +283,11 @@ class AxisStrings {
     resumeStream: '继续',
     noConnectionsYet: '暂无活动连接',
     noLogsYet: '暂无日志',
+    updateMinimize: '最小化',
+    updateInstallPermissionHint: '请在设置中允许从此来源安装应用并返回 Axis，安装将自动开始。',
+    updateNotifDownloading: '正在下载 Axis 更新',
+    updateNotifReadyTitle: 'Axis 更新已就绪',
+    updateNotifReadyBody: '点击安装',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {

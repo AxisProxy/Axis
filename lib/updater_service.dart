@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
@@ -66,11 +67,31 @@ typedef _ShellExecuteWDart = int Function(
   int nShowCmd,
 );
 
+enum UpdateApplyStatus { started, permissionRequired, failed }
+
+class UpdateDownloadState {
+  final AppUpdateInfo info;
+  final bool isRunning;
+  final String stage;
+  final double progress;
+  final UpdateApplyStatus? result;
+
+  const UpdateDownloadState({
+    required this.info,
+    required this.isRunning,
+    required this.stage,
+    required this.progress,
+    this.result,
+  });
+}
+
 /// Checks GitHub Releases (`hrdcoreee/axis`) and performs self-update on Windows & Android.
 class UpdaterService {
   static const MethodChannel _nativeChannel = MethodChannel('axis/native');
   static const String _latestReleaseApi =
       'https://api.github.com/repos/hrdcoreee/axis/releases/latest';
+  static final ValueNotifier<UpdateDownloadState?> activeDownload =
+      ValueNotifier<UpdateDownloadState?>(null);
 
   static String _normalizeVersion(String raw) {
     var v = raw.trim();
@@ -200,12 +221,26 @@ class UpdaterService {
   static Future<bool> _downloadToFile(
     AppUpdateInfo info,
     File targetFile,
-    void Function(String stage, double progress) onProgress,
-  ) async {
+    void Function(String stage, double progress) onProgress, {
+    String? androidNotifTitle,
+  }) async {
+    if (await targetFile.exists() && info.assetSizeBytes != null) {
+      final existingLen = await targetFile.length();
+      if (existingLen == info.assetSizeBytes) {
+        onProgress('downloading', 0.85);
+        return true;
+      }
+    }
+
     final client = http.Client();
     IOSink? sink;
+    var lastNotifPercent = -10;
+    var lastNotifAt = DateTime.fromMillisecondsSinceEpoch(0);
     try {
       onProgress('downloading', 0.05);
+      if (Platform.isAndroid && androidNotifTitle != null) {
+        unawaited(_showAndroidProgress(androidNotifTitle, '0%', 0, true));
+      }
       if (await targetFile.exists()) {
         await targetFile.delete();
       }
@@ -226,6 +261,18 @@ class UpdaterService {
         if (total > 0) {
           final ratio = 0.05 + (received / total) * 0.80;
           onProgress('downloading', ratio.clamp(0.05, 0.85));
+          if (Platform.isAndroid && androidNotifTitle != null) {
+            final pct = ((received / total) * 100).round().clamp(0, 100);
+            final now = DateTime.now();
+            if (pct - lastNotifPercent >= 2 ||
+                now.difference(lastNotifAt).inMilliseconds >= 350) {
+              lastNotifPercent = pct;
+              lastNotifAt = now;
+              unawaited(
+                _showAndroidProgress(androidNotifTitle, '$pct%', pct, false),
+              );
+            }
+          }
         }
       }
       await sink.flush();
@@ -238,27 +285,77 @@ class UpdaterService {
     }
   }
 
+  static Future<void> _showAndroidProgress(
+    String title,
+    String text,
+    int progress,
+    bool indeterminate,
+  ) async {
+    try {
+      await _nativeChannel.invokeMethod('showUpdateProgress', {
+        'title': title,
+        'text': text,
+        'progress': progress,
+        'indeterminate': indeterminate,
+      });
+    } catch (_) {}
+  }
+
   /// Downloads the release package and applies the update on Windows or Android.
-  static Future<bool> downloadAndApplyUpdate(
+  static Future<UpdateApplyStatus> downloadAndApplyUpdate(
     AppUpdateInfo info, {
     required void Function(String stage, double progress) onProgress,
     required Future<void> Function() beforeExit,
+    String? androidNotifTitle,
+    String? androidReadyTitle,
+    String? androidReadyBody,
   }) async {
-    if (info.downloadUrl == null) return false;
-    if (Platform.isAndroid) {
-      return _downloadAndInstallAndroid(info, onProgress: onProgress);
+    if (info.downloadUrl == null) return UpdateApplyStatus.failed;
+    if (activeDownload.value?.isRunning == true) {
+      return UpdateApplyStatus.started;
     }
-    if (!Platform.isWindows) return false;
+
+    void emit(String stage, double p) {
+      activeDownload.value = UpdateDownloadState(
+        info: info,
+        isRunning: true,
+        stage: stage,
+        progress: p,
+      );
+      onProgress(stage, p);
+    }
+
+    if (Platform.isAndroid) {
+      final res = await _downloadAndInstallAndroid(
+        info,
+        onProgress: emit,
+        notifTitle: androidNotifTitle ?? 'Axis v${info.latestVersion}',
+        readyTitle: androidReadyTitle ?? 'Axis v${info.latestVersion}',
+        readyBody: androidReadyBody ?? 'Tap to install',
+      );
+      activeDownload.value = UpdateDownloadState(
+        info: info,
+        isRunning: false,
+        stage: 'done',
+        progress: 1.0,
+        result: res,
+      );
+      return res;
+    }
+    if (!Platform.isWindows) return UpdateApplyStatus.failed;
 
     try {
       final tempDir = Directory.systemTemp;
       final zipFile = File(
         p.join(tempDir.path, 'axis_update_${info.latestVersion}.zip'),
       );
-      final downloaded = await _downloadToFile(info, zipFile, onProgress);
-      if (!downloaded) return false;
+      final downloaded = await _downloadToFile(info, zipFile, emit);
+      if (!downloaded) {
+        activeDownload.value = null;
+        return UpdateApplyStatus.failed;
+      }
 
-      onProgress('installing', 0.92);
+      emit('installing', 0.92);
       final exePath = Platform.resolvedExecutable;
       final installDir = File(exePath).parent.path;
       final extractDir = p.join(
@@ -345,7 +442,7 @@ try {
       );
       final psPath = File(psExe).existsSync() ? psExe : 'powershell.exe';
 
-      onProgress('installing', 1.0);
+      emit('installing', 1.0);
       await beforeExit();
 
       final launched = _launchDetachedViaShell(
@@ -353,18 +450,25 @@ try {
         '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${scriptFile.path}"',
         elevate: needsElevation,
       );
-      if (!launched) return false;
+      if (!launched) {
+        activeDownload.value = null;
+        return UpdateApplyStatus.failed;
+      }
       await Future.delayed(const Duration(milliseconds: 200));
       exit(0);
     } catch (e) {
       debugPrint('downloadAndApplyUpdate error: $e');
-      return false;
+      activeDownload.value = null;
+      return UpdateApplyStatus.failed;
     }
   }
 
-  static Future<bool> _downloadAndInstallAndroid(
+  static Future<UpdateApplyStatus> _downloadAndInstallAndroid(
     AppUpdateInfo info, {
     required void Function(String stage, double progress) onProgress,
+    required String notifTitle,
+    required String readyTitle,
+    required String readyBody,
   }) async {
     try {
       final cachePath =
@@ -375,17 +479,44 @@ try {
       final apkFile = File(
         p.join(baseDir, 'axis_update_${info.latestVersion}.apk'),
       );
-      final downloaded = await _downloadToFile(info, apkFile, onProgress);
-      if (!downloaded) return false;
+      final downloaded = await _downloadToFile(
+        info,
+        apkFile,
+        onProgress,
+        androidNotifTitle: notifTitle,
+      );
+      if (!downloaded) {
+        try {
+          await _nativeChannel.invokeMethod('cancelUpdateNotification');
+        } catch (_) {}
+        return UpdateApplyStatus.failed;
+      }
 
       onProgress('installing', 0.95);
       final status = await _nativeChannel.invokeMethod<String>('installApk', {
         'path': apkFile.path,
       });
-      return status == 'started';
+      if (status == 'started') return UpdateApplyStatus.started;
+      if (status == 'permission_required') {
+        try {
+          await _nativeChannel.invokeMethod('showUpdateReady', {
+            'title': readyTitle,
+            'text': readyBody,
+            'path': apkFile.path,
+          });
+        } catch (_) {}
+        return UpdateApplyStatus.permissionRequired;
+      }
+      try {
+        await _nativeChannel.invokeMethod('cancelUpdateNotification');
+      } catch (_) {}
+      return UpdateApplyStatus.failed;
     } catch (e) {
       debugPrint('Android update error: $e');
-      return false;
+      try {
+        await _nativeChannel.invokeMethod('cancelUpdateNotification');
+      } catch (_) {}
+      return UpdateApplyStatus.failed;
     }
   }
 
