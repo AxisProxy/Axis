@@ -1376,6 +1376,7 @@ class AxisFloatingNavRail extends StatelessWidget {
 
     return Container(
       width: _railWidth,
+      height: double.infinity,
       margin: const EdgeInsets.fromLTRB(12, 12, 4, 12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
