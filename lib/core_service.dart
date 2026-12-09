@@ -189,6 +189,11 @@ class CoreService {
   Map<String, String> _selectorSelections = {};
   VoidCallback? onUnexpectedStop;
   CoreSettings settings = const CoreSettings();
+  int _restartAttempts = 0;
+  DateTime? _lastRestartAttempt;
+  bool _isRestartingCore = false;
+  bool _manualStopping = false;
+  String? _cachedCoreVersion;
 
   String? get selectedServerName => _selectedServerName;
   String? get activeSubscriptionId => _activeSubscriptionId;
@@ -254,6 +259,8 @@ class CoreService {
 
   Future<bool> initAndStart() async {
     debugPrint("Запуск ядра Mihomo...");
+    _manualStopping = false;
+    _restartAttempts = 0;
     await getServerEntries();
     if (_selectedServerLink == null && _serversData.isNotEmpty) {
       _selectedServerName = _serversData.first['name'];
@@ -282,8 +289,14 @@ class CoreService {
 
   Future<void> stop() async {
     debugPrint("Остановка всех процессов ядра");
-    await _platform.onAfterCoreStopped();
-    await _killMihomoProcesses();
+    _manualStopping = true;
+    _restartAttempts = 0;
+    try {
+      await _platform.onAfterCoreStopped();
+      await _killMihomoProcesses();
+    } finally {
+      _manualStopping = false;
+    }
   }
 
   Future<bool> isVpnOrCoreAlive() => _platform.isVpnOrCoreAlive();
@@ -326,15 +339,84 @@ class CoreService {
       onStdout: (data) => debugPrint("[mihomo] $data"),
       onStderr: (data) => debugPrint("[mihomo:err] $data"),
       onUnexpectedExit: (code) async {
-        debugPrint("Mihomo завершился неожиданно (code=$code)");
-        await stop();
-        onUnexpectedStop?.call();
+        await _handleUnexpectedCoreExit(code);
       },
     );
     if (ready) {
       await _applySavedSelectors();
     }
     return ready;
+  }
+
+  Future<void> _handleUnexpectedCoreExit(int code) async {
+    if (_manualStopping || _isRestartingCore) return;
+    final now = DateTime.now();
+    if (_lastRestartAttempt != null &&
+        now.difference(_lastRestartAttempt!) > const Duration(minutes: 2)) {
+      _restartAttempts = 0;
+    }
+    if (_restartAttempts < 2) {
+      _restartAttempts++;
+      _lastRestartAttempt = now;
+      _isRestartingCore = true;
+      debugPrint(
+        "Mihomo завершился неожиданно (code=$code), мягкий перезапуск $_restartAttempts/2...",
+      );
+      try {
+        await Future.delayed(const Duration(milliseconds: 500));
+        if (!_manualStopping) {
+          final restarted = await _startMihomoProcess();
+          final postOk =
+              restarted && await _platform.onAfterCoreStarted(currentMode);
+          if (postOk) {
+            debugPrint("Mihomo успешно перезапущен ($_restartAttempts/2)");
+            return;
+          }
+        }
+      } finally {
+        _isRestartingCore = false;
+      }
+    }
+    debugPrint("Mihomo завершился неожиданно (code=$code)");
+    await stop();
+    onUnexpectedStop?.call();
+  }
+
+  Future<String?> getCoreVersion() async {
+    if (_platform.isCoreRunning) {
+      try {
+        final res = await http
+            .get(Uri.parse('$_controllerBaseUrl/version'))
+            .timeout(const Duration(seconds: 2));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body);
+          if (data is Map && data['version'] != null) {
+            final ver = data['version'].toString().trim();
+            if (ver.isNotEmpty) {
+              _cachedCoreVersion = ver;
+              return ver;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    if (_cachedCoreVersion != null) return _cachedCoreVersion;
+    try {
+      final axisPath = await _axisPath;
+      final mihomoPath = await _platform.resolveMihomoBinaryPath(axisPath);
+      if (mihomoPath == null) return null;
+      final res = await Process.run(mihomoPath, ['-v'])
+          .timeout(const Duration(seconds: 3));
+      final out = '${res.stdout}\n${res.stderr}'.trim();
+      final match = RegExp(r'(v\d+\.\d+\.\d+[^\s]*)').firstMatch(out);
+      final ver = match?.group(1) ?? (out.isNotEmpty ? out.split('\n').first.trim() : null);
+      if (ver != null && ver.isNotEmpty) {
+        _cachedCoreVersion = ver;
+      }
+      return _cachedCoreVersion;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _killMihomoProcesses() => _platform.stopCoreProcess();

@@ -479,6 +479,7 @@ class _MainNavigationState extends State<MainNavigation>
   static final String? _monoFontFamily = GoogleFonts.robotoMono().fontFamily;
   late final Future<PackageInfo> _packageInfoFuture =
       PackageInfo.fromPlatform();
+  late final Future<String?> _coreVersionFuture = _coreService.getCoreVersion();
   Map<String, int?> _pingByServer = {};
   VoidCallback? _settingsPageRefresh;
   bool _autoUpdateRunning = false;
@@ -793,7 +794,9 @@ class _MainNavigationState extends State<MainNavigation>
                               },
                               beforeExit: () => _coreService.stop(),
                             );
-                            if (!ok && dialogCtx.mounted) {
+                            if (ok && Platform.isAndroid && dialogCtx.mounted) {
+                              Navigator.pop(dialogCtx);
+                            } else if (!ok && dialogCtx.mounted) {
                               setDialogState(() {
                                 isUpdating = false;
                                 errorMsg = s.updateFailed;
@@ -4004,10 +4007,28 @@ function main(config, profileName) {
               future: _packageInfoFuture,
               builder: (context, snap) {
                 final v = snap.data?.version;
-                return Text(
-                  v != null && v.isNotEmpty
-                      ? 'Axis v$v · GPL-3.0'
-                      : 'Axis · GPL-3.0',
+                final appLine = v != null && v.isNotEmpty
+                    ? 'Axis v$v · GPL-3.0'
+                    : 'Axis · GPL-3.0';
+                return FutureBuilder<String?>(
+                  future: _coreVersionFuture,
+                  builder: (context, coreSnap) {
+                    final coreVer = coreSnap.data;
+                    return ValueListenableBuilder<String>(
+                      valueListenable: _uptimeNotifier,
+                      builder: (context, uptime, _) {
+                        final parts = <String>[];
+                        if (coreVer != null && coreVer.isNotEmpty) {
+                          parts.add('Mihomo $coreVer');
+                        }
+                        if (_isConnected) {
+                          parts.add('Uptime $uptime');
+                        }
+                        if (parts.isEmpty) return Text(appLine);
+                        return Text('$appLine\n${parts.join(' · ')}');
+                      },
+                    );
+                  },
                 );
               },
             ),

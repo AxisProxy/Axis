@@ -46,6 +46,15 @@ class AxisVpnService : VpnService() {
     private var workerThread: Thread? = null
     private var watchdogThread: Thread? = null
     private var activeServerName: String? = null
+    private var lastMihomoPath: String? = null
+    private var lastDataDir: String? = null
+    private var lastConfigPath: String? = null
+    @Volatile
+    private var isStopping: Boolean = false
+    @Volatile
+    private var isRestartingMihomo: Boolean = false
+    private var restartAttempts: Int = 0
+    private var lastRestartAtMs: Long = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -155,6 +164,12 @@ class AxisVpnService : VpnService() {
     ) {
         if (tunInterface != null && isRunning) return
 
+        isStopping = false
+        restartAttempts = 0
+        lastMihomoPath = mihomoPath
+        lastDataDir = dataDir
+        lastConfigPath = configPath
+
         // Stop any stale Mihomo instance before starting a fresh one.
         stopMihomoProcess()
 
@@ -249,14 +264,40 @@ class AxisVpnService : VpnService() {
                 start()
             }
 
-            // Monitor unexpected Mihomo exit and tear down VPN immediately.
+            // Monitor unexpected Mihomo exit and attempt up to 2 soft restarts before tearing down VPN.
             Thread {
                 try {
                     proc.waitFor()
                 } catch (_: InterruptedException) {
                     return@Thread
                 }
-                if (mihomoProcess === proc && isRunning) {
+                if (mihomoProcess === proc && isRunning && !isStopping) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastRestartAtMs > 120_000L) {
+                        restartAttempts = 0
+                    }
+                    val path = lastMihomoPath
+                    val dir = lastDataDir
+                    val cfg = lastConfigPath
+                    if (restartAttempts < 2 && !path.isNullOrEmpty() && !dir.isNullOrEmpty() && !cfg.isNullOrEmpty()) {
+                        restartAttempts++
+                        lastRestartAtMs = now
+                        isRestartingMihomo = true
+                        try {
+                            Thread.sleep(400)
+                        } catch (_: InterruptedException) {
+                            isRestartingMihomo = false
+                            return@Thread
+                        }
+                        if (isRunning && !isStopping) {
+                            val restarted = startMihomoProcess(path, dir, cfg)
+                            isRestartingMihomo = false
+                            if (restarted) return@Thread
+                        } else {
+                            isRestartingMihomo = false
+                            return@Thread
+                        }
+                    }
                     mainHandler.post { stopVpn() }
                 }
             }.apply {
@@ -313,6 +354,7 @@ class AxisVpnService : VpnService() {
                     break
                 }
                 if (!isRunning) break
+                if (isRestartingMihomo) continue
                 val procAlive = mihomoProcess?.let { isProcessAlive(it) } ?: true
                 val portAlive = procAlive && isLocalPortOpen(2080, 800)
                 if (portAlive) {
@@ -403,6 +445,9 @@ class AxisVpnService : VpnService() {
 
     @Synchronized
     private fun stopVpn() {
+        isStopping = true
+        isRestartingMihomo = false
+        restartAttempts = 0
         isRunning = false
         writeStateMarker(false)
         workerThread?.interrupt()

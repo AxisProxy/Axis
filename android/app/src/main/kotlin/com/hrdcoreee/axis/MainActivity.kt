@@ -10,11 +10,14 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -84,6 +87,11 @@ class MainActivity : FlutterActivity() {
                         saveSplitTunnelConfig(mode, packages)
                         result.success(true)
                     }
+                    "getUpdateCacheDir" -> result.success(cacheDir.absolutePath)
+                    "installApk" -> {
+                        val path = call.argument<String>("path")
+                        result.success(handleInstallApk(path))
+                    }
                     "updateNotification" -> {
                         val serverName = call.argument<String>("serverName")
                         if (isAxisVpnActive() && !serverName.isNullOrBlank()) {
@@ -125,6 +133,39 @@ class MainActivity : FlutterActivity() {
             File(filesDir, AxisVpnService.STATE_MARKER_FILE).readText().trim().toLongOrNull()
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun handleInstallApk(path: String?): String {
+        if (path.isNullOrBlank()) return "error"
+        val apkFile = File(path)
+        if (!apkFile.exists()) return "error"
+
+        if (!packageManager.canRequestPackageInstalls()) {
+            val settingsIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:$packageName")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(settingsIntent)
+            return "permission_required"
+        }
+
+        return try {
+            val contentUri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                apkFile
+            )
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(installIntent)
+            "started"
+        } catch (_: Exception) {
+            "error"
         }
     }
 

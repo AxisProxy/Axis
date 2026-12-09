@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
@@ -65,8 +66,9 @@ typedef _ShellExecuteWDart = int Function(
   int nShowCmd,
 );
 
-/// Checks GitHub Releases (`hrdcoreee/axis`) and performs self-update on Windows.
+/// Checks GitHub Releases (`hrdcoreee/axis`) and performs self-update on Windows & Android.
 class UpdaterService {
+  static const MethodChannel _nativeChannel = MethodChannel('axis/native');
   static const String _latestReleaseApi =
       'https://api.github.com/repos/hrdcoreee/axis/releases/latest';
 
@@ -151,12 +153,27 @@ class UpdaterService {
           if (item is! Map) continue;
           final name = (item['name'] ?? '').toString().toLowerCase();
           final url = (item['browser_download_url'] ?? '').toString();
-          if (name.endsWith('.zip') &&
-              (name.contains('windows') || downloadUrl == null)) {
-            downloadUrl = url;
-            final rawSize = item['size'];
-            if (rawSize is int) assetSize = rawSize;
-            if (name.contains('windows')) break;
+          final rawSize = item['size'];
+          final size = rawSize is int ? rawSize : null;
+          if (Platform.isAndroid) {
+            if (!name.endsWith('.apk')) continue;
+            final isPreferred =
+                name.contains('universal') || name.contains('android');
+            if (isPreferred || downloadUrl == null) {
+              downloadUrl = url;
+              assetSize = size;
+              if (name.contains('universal') || name == 'axis-android.apk') {
+                break;
+              }
+            }
+          } else {
+            if (!name.endsWith('.zip')) continue;
+            final isWin = name.contains('windows') || name.contains('win64');
+            if (isWin || downloadUrl == null) {
+              downloadUrl = url;
+              assetSize = size;
+              if (isWin) break;
+            }
           }
         }
       }
@@ -180,47 +197,66 @@ class UpdaterService {
     }
   }
 
-  /// Downloads the release zip, prepares a detached PowerShell updater script,
-  /// invokes [beforeExit] to cleanly stop Mihomo/proxy, and restarts Axis.
-  static Future<bool> downloadAndApplyUpdate(
-    AppUpdateInfo info, {
-    required void Function(String stage, double progress) onProgress,
-    required Future<void> Function() beforeExit,
-  }) async {
-    if (!Platform.isWindows || info.downloadUrl == null) return false;
+  static Future<bool> _downloadToFile(
+    AppUpdateInfo info,
+    File targetFile,
+    void Function(String stage, double progress) onProgress,
+  ) async {
     final client = http.Client();
     IOSink? sink;
     try {
       onProgress('downloading', 0.05);
-      final tempDir = Directory.systemTemp;
-      final zipFile = File(
-        p.join(tempDir.path, 'axis_update_${info.latestVersion}.zip'),
-      );
-      if (await zipFile.exists()) {
-        await zipFile.delete();
+      if (await targetFile.exists()) {
+        await targetFile.delete();
       }
-
       final req = http.Request('GET', Uri.parse(info.downloadUrl!));
       req.headers['User-Agent'] = 'Axis/${info.currentVersion}';
-      final streamed = await client.send(req).timeout(const Duration(seconds: 20));
+      final streamed =
+          await client.send(req).timeout(const Duration(seconds: 20));
       if (streamed.statusCode != 200) {
         return false;
       }
 
       final total = streamed.contentLength ?? info.assetSizeBytes ?? 0;
       var received = 0;
-      sink = zipFile.openWrite();
+      sink = targetFile.openWrite();
       await for (final chunk in streamed.stream) {
         sink.add(chunk);
         received += chunk.length;
         if (total > 0) {
-          final p = 0.05 + (received / total) * 0.80;
-          onProgress('downloading', p.clamp(0.05, 0.85));
+          final ratio = 0.05 + (received / total) * 0.80;
+          onProgress('downloading', ratio.clamp(0.05, 0.85));
         }
       }
       await sink.flush();
       await sink.close();
       sink = null;
+      return true;
+    } finally {
+      await sink?.close();
+      client.close();
+    }
+  }
+
+  /// Downloads the release package and applies the update on Windows or Android.
+  static Future<bool> downloadAndApplyUpdate(
+    AppUpdateInfo info, {
+    required void Function(String stage, double progress) onProgress,
+    required Future<void> Function() beforeExit,
+  }) async {
+    if (info.downloadUrl == null) return false;
+    if (Platform.isAndroid) {
+      return _downloadAndInstallAndroid(info, onProgress: onProgress);
+    }
+    if (!Platform.isWindows) return false;
+
+    try {
+      final tempDir = Directory.systemTemp;
+      final zipFile = File(
+        p.join(tempDir.path, 'axis_update_${info.latestVersion}.zip'),
+      );
+      final downloaded = await _downloadToFile(info, zipFile, onProgress);
+      if (!downloaded) return false;
 
       onProgress('installing', 0.92);
       final exePath = Platform.resolvedExecutable;
@@ -323,9 +359,33 @@ try {
     } catch (e) {
       debugPrint('downloadAndApplyUpdate error: $e');
       return false;
-    } finally {
-      await sink?.close();
-      client.close();
+    }
+  }
+
+  static Future<bool> _downloadAndInstallAndroid(
+    AppUpdateInfo info, {
+    required void Function(String stage, double progress) onProgress,
+  }) async {
+    try {
+      final cachePath =
+          await _nativeChannel.invokeMethod<String>('getUpdateCacheDir');
+      final baseDir = (cachePath != null && cachePath.isNotEmpty)
+          ? cachePath
+          : Directory.systemTemp.path;
+      final apkFile = File(
+        p.join(baseDir, 'axis_update_${info.latestVersion}.apk'),
+      );
+      final downloaded = await _downloadToFile(info, apkFile, onProgress);
+      if (!downloaded) return false;
+
+      onProgress('installing', 0.95);
+      final status = await _nativeChannel.invokeMethod<String>('installApk', {
+        'path': apkFile.path,
+      });
+      return status == 'started';
+    } catch (e) {
+      debugPrint('Android update error: $e');
+      return false;
     }
   }
 

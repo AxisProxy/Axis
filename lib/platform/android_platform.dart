@@ -24,7 +24,7 @@ class AndroidAxisPlatform extends AxisPlatform {
   @override
   bool get supportsStartMinimized => false;
   @override
-  bool get supportsSelfUpdate => false;
+  bool get supportsSelfUpdate => true;
   @override
   bool get supportsWindowControls => false;
 
