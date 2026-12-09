@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -9,10 +8,8 @@ import 'axis_platform.dart';
 class AndroidAxisPlatform extends AxisPlatform {
   static const MethodChannel _nativeChannel = MethodChannel('axis/native');
 
-  Process? _mihomoProcess;
-  bool _manualStopping = false;
-  StreamSubscription<String>? _stdoutSub;
-  StreamSubscription<String>? _stderrSub;
+  bool _coreRunning = false;
+  String? _activeServerName;
 
   @override
   bool get supportsProxyModes => false;
@@ -30,7 +27,7 @@ class AndroidAxisPlatform extends AxisPlatform {
   bool get supportsWindowControls => false;
 
   @override
-  bool get isCoreRunning => _mihomoProcess != null;
+  bool get isCoreRunning => _coreRunning;
 
   @override
   Future<Color?> getSystemAccentColor() async {
@@ -70,60 +67,30 @@ class AndroidAxisPlatform extends AxisPlatform {
   }) async {
     await stopCoreProcess();
 
-    final proc = await Process.start(
-      mihomoPath,
-      ['-d', dataDir, '-f', configPath],
-      runInShell: false,
-    );
-    _mihomoProcess = proc;
-
-    proc.exitCode.then((code) {
-      if (_mihomoProcess != proc) return;
-      _mihomoProcess = null;
-      if (!_manualStopping) {
-        onUnexpectedExit(code);
-      }
-    });
-
-    _stdoutSub = proc.stdout.transform(utf8.decoder).listen((data) {
-      onStdout?.call(data);
-    });
-    _stderrSub = proc.stderr.transform(utf8.decoder).listen((data) {
-      onStderr?.call(data);
-    });
-
-    return await waitForReady();
-  }
-
-  @override
-  Future<void> stopCoreProcess() async {
-    _manualStopping = true;
     try {
-      try {
-        _mihomoProcess?.kill(ProcessSignal.sigterm);
-      } catch (_) {}
-      await _stdoutSub?.cancel();
-      await _stderrSub?.cancel();
-      _stdoutSub = null;
-      _stderrSub = null;
-      _mihomoProcess = null;
-    } finally {
-      _manualStopping = false;
-    }
-  }
-
-  @override
-  Future<bool> onAfterCoreStarted(String mode) async {
-    try {
-      return await _nativeChannel.invokeMethod<bool>('startVpn') ?? false;
+      final started = await _nativeChannel.invokeMethod<bool>('startVpn', {
+            'mihomoPath': mihomoPath,
+            'dataDir': dataDir,
+            'configPath': configPath,
+            if (_activeServerName != null && _activeServerName!.isNotEmpty)
+              'serverName': _activeServerName,
+          }) ??
+          false;
+      if (!started) return false;
     } catch (e) {
       debugPrint('startVpn failed: $e');
       return false;
     }
+
+    _coreRunning = true;
+    final ready = await waitForReady();
+    _coreRunning = ready;
+    return ready;
   }
 
   @override
-  Future<void> onAfterCoreStopped() async {
+  Future<void> stopCoreProcess() async {
+    _coreRunning = false;
     try {
       await _nativeChannel.invokeMethod('stopVpn');
     } catch (e) {
@@ -132,13 +99,55 @@ class AndroidAxisPlatform extends AxisPlatform {
   }
 
   @override
+  Future<bool> onAfterCoreStarted(String mode) async {
+    // AxisVpnService starts Mihomo first and then establishes TUN.
+    for (var i = 0; i < 15; i++) {
+      if (await isVpnOrCoreAlive()) {
+        _coreRunning = true;
+        return true;
+      }
+      await Future.delayed(const Duration(milliseconds: 150));
+    }
+    return false;
+  }
+
+  @override
+  Future<void> onAfterCoreStopped() async {
+    await stopCoreProcess();
+  }
+
+  @override
   Future<bool> isVpnOrCoreAlive() async {
     try {
-      final vpnAlive = await _nativeChannel.invokeMethod<bool>('isVpnRunning') ?? false;
-      return vpnAlive && isCoreRunning;
+      final vpnAlive =
+          await _nativeChannel.invokeMethod<bool>('isVpnRunning') ?? false;
+      _coreRunning = vpnAlive;
+      return vpnAlive;
     } catch (_) {
-      return isCoreRunning;
+      return _coreRunning;
     }
+  }
+
+  @override
+  Future<DateTime?> getConnectedSince() async {
+    try {
+      final ms = await _nativeChannel.invokeMethod<int>('getVpnStartTime');
+      return ms != null ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> updateActiveServer(String? serverName) async {
+    final trimmed = serverName?.trim();
+    _activeServerName = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    if (_activeServerName == null) return;
+    try {
+      await _nativeChannel.invokeMethod('updateNotification', {
+        'serverName': _activeServerName,
+      });
+    } catch (_) {}
   }
 
   @override

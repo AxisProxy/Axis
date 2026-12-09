@@ -52,6 +52,12 @@ abstract class AxisPlatform {
   /// Жив ли туннель/VPN на уровне ОС.
   Future<bool> isVpnOrCoreAlive() async => isCoreRunning;
 
+  /// Время запуска активного подключения (если известно на уровне ОС/сервиса).
+  Future<DateTime?> getConnectedSince() async => null;
+
+  /// Обновляет имя активного сервера (например, в уведомлении Android VPN).
+  Future<void> updateActiveServer(String? serverName) async {}
+
   /// Очистка зависшего системного прокси при старте (Windows).
   Future<void> cleanupStaleProxy(Future<bool> Function() isPortOpen) async {}
 

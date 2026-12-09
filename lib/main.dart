@@ -583,6 +583,9 @@ class _MainNavigationState extends State<MainNavigation>
         await _hideWindowToTray();
       }
     }
+    if (mounted && !_isConnected && await _coreService.isVpnOrCoreAlive()) {
+      await _restoreConnectedState();
+    }
     if (widget.config['autoConnect'] == true && mounted && !_isConnected) {
       final isTun =
           _platform.supportsProxyModes &&
@@ -803,7 +806,7 @@ class _MainNavigationState extends State<MainNavigation>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _isConnected && !_isConnecting) {
+    if (state == AppLifecycleState.resumed && !_isConnecting) {
       unawaited(_syncVpnStateOnResume());
     }
   }
@@ -811,10 +814,42 @@ class _MainNavigationState extends State<MainNavigation>
   Future<void> _syncVpnStateOnResume() async {
     final alive = await _coreService.isVpnOrCoreAlive();
     if (!mounted) return;
-    if (!alive) {
+    if (_isConnected && !alive) {
       await _coreService.stop();
       _handleUnexpectedDisconnect();
+    } else if (!_isConnected && alive) {
+      await _restoreConnectedState();
     }
+  }
+
+  Future<void> _restoreConnectedState() async {
+    final since = await _coreService.getConnectedSince();
+    if (!mounted || _isConnected) return;
+    _activateConnectedUi(since ?? DateTime.now());
+    unawaited(_updateTrayMenu());
+  }
+
+  void _activateConnectedUi(DateTime since) {
+    _connectedSince = since;
+    _uptimeNotifier.value = _formatUptime();
+    _uptimeTimer?.cancel();
+    _uptimeTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _isConnected) {
+        _uptimeNotifier.value = _formatUptime();
+      }
+    });
+    _trafficSub?.cancel();
+    _trafficSub = _coreService.trafficStream().listen((t) {
+      if (mounted && _isConnected) {
+        _trafficNotifier.value = t;
+      }
+    });
+    setState(() {
+      _isConnecting = false;
+      _isConnected = true;
+      _ipInfo = const IpInfo('...', null);
+    });
+    unawaited(_refreshPublicIp(attempts: 6));
   }
 
   void _handleUnexpectedDisconnect() {
@@ -1802,6 +1837,7 @@ class _MainNavigationState extends State<MainNavigation>
         }
       }
       setState(() => _isConnecting = true);
+      await _coreService.updateActiveServer(_selectedServer);
       final started = await _coreService.initAndStart();
       if (!started) {
         if (!mounted) return;
@@ -1817,26 +1853,7 @@ class _MainNavigationState extends State<MainNavigation>
         return;
       }
       if (!mounted) return;
-      _connectedSince = DateTime.now();
-      _uptimeNotifier.value = _formatUptime();
-      _uptimeTimer?.cancel();
-      _uptimeTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted && _isConnected) {
-          _uptimeNotifier.value = _formatUptime();
-        }
-      });
-      _trafficSub?.cancel();
-      _trafficSub = _coreService.trafficStream().listen((t) {
-        if (mounted && _isConnected) {
-          _trafficNotifier.value = t;
-        }
-      });
-      setState(() {
-        _isConnecting = false;
-        _isConnected = true;
-        _ipInfo = const IpInfo('...', null);
-      });
-      unawaited(_refreshPublicIp(attempts: 6));
+      _activateConnectedUi(DateTime.now());
     }
     unawaited(_updateTrayMenu());
   }
@@ -2665,6 +2682,7 @@ class _MainNavigationState extends State<MainNavigation>
       'selectorSelections': _coreService.selectorSelections,
     });
     if (_isConnected) {
+      unawaited(_coreService.updateActiveServer(nodeName));
       unawaited(_refreshPublicIp(previousIp: _ipInfo.ip, attempts: 6));
     }
   }
@@ -3604,6 +3622,9 @@ function main(config, profileName) {
             setState(() => _selectedServer = entry.name);
             final selected = await _coreService.selectServer(entry.name);
             if (!mounted) return;
+            if (selected && _isConnected) {
+              unawaited(_coreService.updateActiveServer(entry.name));
+            }
             if (!selected) {
               setState(() => _selectedServer = previousServer);
               ScaffoldMessenger.of(context).showSnackBar(

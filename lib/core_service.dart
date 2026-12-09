@@ -232,6 +232,11 @@ class CoreService {
 
   Future<bool> isVpnOrCoreAlive() => _platform.isVpnOrCoreAlive();
 
+  Future<DateTime?> getConnectedSince() => _platform.getConnectedSince();
+
+  Future<void> updateActiveServer(String? serverName) =>
+      _platform.updateActiveServer(serverName);
+
   Future<bool> isServiceAvailable() => _platform.isServiceAvailable();
 
   Future<bool> isServiceInstalled() => _platform.isServiceInstalled();
