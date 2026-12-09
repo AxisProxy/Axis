@@ -4,12 +4,15 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Intent
 import android.net.VpnService
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.service.quicksettings.TileService
 import hev.htproxy.TProxyService
+import org.json.JSONObject
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -25,6 +28,7 @@ class AxisVpnService : VpnService() {
         const val EXTRA_CONFIG_PATH = "config_path"
         const val EXTRA_SERVER_NAME = "server_name"
         const val STATE_MARKER_FILE = "vpn_active"
+        const val LAUNCH_CONFIG_FILE = "last_vpn_launch.json"
 
         private const val CHANNEL_ID = "axis_vpn_channel"
         private const val NOTIFICATION_ID = 1
@@ -50,10 +54,12 @@ class AxisVpnService : VpnService() {
             val serverName = intent.getStringExtra(EXTRA_SERVER_NAME)?.trim()
             if (!serverName.isNullOrEmpty()) {
                 activeServerName = serverName
+                saveLaunchConfig(null, null, null, serverName)
             }
             if (isRunning) {
                 val manager = getSystemService(NotificationManager::class.java)
                 manager?.notify(NOTIFICATION_ID, buildNotification())
+                requestTileUpdate()
             }
             return START_NOT_STICKY
         }
@@ -65,6 +71,7 @@ class AxisVpnService : VpnService() {
         if (!serverName.isNullOrEmpty()) {
             activeServerName = serverName
         }
+        saveLaunchConfig(mihomoPath, dataDir, configPath, serverName)
 
         startForegroundNotification()
         startVpnAsync(mihomoPath, dataDir, configPath)
@@ -179,6 +186,7 @@ class AxisVpnService : VpnService() {
         )
 
         TProxyService.TProxyStartService(configFile.absolutePath, pfd.fd)
+        requestTileUpdate()
         startWatchdog()
     }
 
@@ -306,6 +314,42 @@ class AxisVpnService : VpnService() {
         }
     }
 
+    private fun saveLaunchConfig(
+        mihomoPath: String?,
+        dataDir: String?,
+        configPath: String?,
+        serverName: String?
+    ) {
+        try {
+            val file = File(filesDir, LAUNCH_CONFIG_FILE)
+            val json = if (file.exists()) {
+                try {
+                    JSONObject(file.readText())
+                } catch (_: Exception) {
+                    JSONObject()
+                }
+            } else {
+                JSONObject()
+            }
+            if (!mihomoPath.isNullOrBlank()) json.put("mihomoPath", mihomoPath)
+            if (!dataDir.isNullOrBlank()) json.put("dataDir", dataDir)
+            if (!configPath.isNullOrBlank()) json.put("configPath", configPath)
+            if (!serverName.isNullOrBlank()) json.put("serverName", serverName)
+            file.writeText(json.toString())
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun requestTileUpdate() {
+        try {
+            TileService.requestListeningState(
+                this,
+                ComponentName(this, AxisTileService::class.java)
+            )
+        } catch (_: Exception) {
+        }
+    }
+
     private fun writeStateMarker(active: Boolean) {
         try {
             val marker = File(filesDir, STATE_MARKER_FILE)
@@ -336,6 +380,7 @@ class AxisVpnService : VpnService() {
         }
         tunInterface = null
         stopMihomoProcess()
+        requestTileUpdate()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
