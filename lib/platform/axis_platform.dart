@@ -1,7 +1,22 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'android_platform.dart';
 import 'windows_platform.dart';
+
+class SplitTunnelEntry {
+  final String id;
+  final String name;
+  final bool isSystem;
+  final Uint8List? icon;
+
+  const SplitTunnelEntry({
+    required this.id,
+    required this.name,
+    this.isSystem = false,
+    this.icon,
+  });
+}
 
 /// Платформенный адаптер, изолирующий специфику Windows и Android
 /// от общего ядра Mihomo и интерфейса Material 3 Expressive.
@@ -57,6 +72,15 @@ abstract class AxisPlatform {
 
   /// Обновляет имя активного сервера (например, в уведомлении Android VPN).
   Future<void> updateActiveServer(String? serverName) async {}
+
+  /// Поддерживает ли платформа ручной ввод имени процесса (Windows).
+  bool get supportsSplitTunnelManualAdd => false;
+
+  /// Список установленных приложений (Android) или запущенных процессов (Windows).
+  Future<List<SplitTunnelEntry>> listSplitTunnelEntries() async => const [];
+
+  /// Синхронизирует настройки Split Tunneling с нативным сервисом (Android).
+  Future<void> updateSplitTunnelConfig(String mode, List<String> items) async {}
 
   /// Очистка зависшего системного прокси при старте (Windows).
   Future<void> cleanupStaleProxy(Future<bool> Function() isPortOpen) async {}

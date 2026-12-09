@@ -10,6 +10,8 @@ class AndroidAxisPlatform extends AxisPlatform {
 
   bool _coreRunning = false;
   String? _activeServerName;
+  String _splitMode = 'off';
+  List<String> _splitPackages = const [];
 
   @override
   bool get supportsProxyModes => false;
@@ -74,6 +76,8 @@ class AndroidAxisPlatform extends AxisPlatform {
             'configPath': configPath,
             if (_activeServerName != null && _activeServerName!.isNotEmpty)
               'serverName': _activeServerName,
+            'splitMode': _splitMode,
+            'splitPackages': _splitPackages,
           }) ??
           false;
       if (!started) return false;
@@ -148,6 +152,49 @@ class AndroidAxisPlatform extends AxisPlatform {
         'serverName': _activeServerName,
       });
     } catch (_) {}
+  }
+
+  @override
+  Future<List<SplitTunnelEntry>> listSplitTunnelEntries() async {
+    try {
+      final raw = await _nativeChannel.invokeListMethod<dynamic>('getInstalledApps');
+      if (raw == null) return const [];
+      final entries = <SplitTunnelEntry>[];
+      for (final item in raw) {
+        if (item is! Map) continue;
+        final pkg = (item['packageName'] ?? '').toString().trim();
+        if (pkg.isEmpty) continue;
+        final label = (item['label'] ?? pkg).toString().trim();
+        final isSystem = item['isSystem'] == true;
+        final iconRaw = item['icon'];
+        final icon = iconRaw is Uint8List ? iconRaw : null;
+        entries.add(SplitTunnelEntry(
+          id: pkg,
+          name: label.isEmpty ? pkg : label,
+          isSystem: isSystem,
+          icon: icon,
+        ));
+      }
+      entries.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      return entries;
+    } catch (e) {
+      debugPrint('getInstalledApps failed: $e');
+      return const [];
+    }
+  }
+
+  @override
+  Future<void> updateSplitTunnelConfig(String mode, List<String> items) async {
+    _splitMode = mode;
+    _splitPackages = List<String>.from(items);
+    try {
+      await _nativeChannel.invokeMethod('setSplitTunnelConfig', {
+        'mode': _splitMode,
+        'packages': _splitPackages,
+      });
+    } catch (e) {
+      debugPrint('setSplitTunnelConfig failed: $e');
+    }
   }
 
   @override

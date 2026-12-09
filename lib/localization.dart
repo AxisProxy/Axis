@@ -24,6 +24,7 @@ class AxisStrings {
   final String proxiesCount, customServers, subscriptionSource, syncSubscription, subscriptionSynced, subscriptionSyncFailed, timedOut;
   final String deleteSubscription, subscriptionDeleted, subscriptionDeleteFailed;
   final String noServersHint;
+  final String splitTunneling, splitTunnelOff, splitTunnelBypass, splitTunnelOnly, splitTunnelDesc, splitTunnelSelectApps, splitTunnelSelectProcesses, splitTunnelShowSystem, splitTunnelAddProcessHint, splitTunnelSearchHint, splitTunnelRestartHint;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -62,6 +63,7 @@ class AxisStrings {
     required this.syncSubscription, required this.subscriptionSynced, required this.subscriptionSyncFailed, required this.timedOut,
     required this.deleteSubscription, required this.subscriptionDeleted, required this.subscriptionDeleteFailed,
     required this.noServersHint,
+    required this.splitTunneling, required this.splitTunnelOff, required this.splitTunnelBypass, required this.splitTunnelOnly, required this.splitTunnelDesc, required this.splitTunnelSelectApps, required this.splitTunnelSelectProcesses, required this.splitTunnelShowSystem, required this.splitTunnelAddProcessHint, required this.splitTunnelSearchHint, required this.splitTunnelRestartHint,
   });
 
   static AxisStrings en = AxisStrings(
@@ -108,6 +110,17 @@ class AxisStrings {
     timedOut: 'timed out',
     deleteSubscription: 'Delete subscription', subscriptionDeleted: 'Subscription deleted', subscriptionDeleteFailed: 'Failed to delete subscription',
     noServersHint: 'Add a subscription or server',
+    splitTunneling: 'Split Tunneling',
+    splitTunnelOff: 'Off',
+    splitTunnelBypass: 'Bypass',
+    splitTunnelOnly: 'Only selected',
+    splitTunnelDesc: 'Bypass VPN for selected apps/processes or route only selected ones through VPN.',
+    splitTunnelSelectApps: 'Select apps',
+    splitTunnelSelectProcesses: 'Select processes',
+    splitTunnelShowSystem: 'Show system apps',
+    splitTunnelAddProcessHint: 'Process name (e.g. steam.exe)',
+    splitTunnelSearchHint: 'Search...',
+    splitTunnelRestartHint: 'Reconnect to apply changes',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -155,6 +168,17 @@ class AxisStrings {
     timedOut: 'не отвечает',
     deleteSubscription: 'Удалить подписку', subscriptionDeleted: 'Подписка удалена', subscriptionDeleteFailed: 'Не удалось удалить подписку',
     noServersHint: 'Добавьте подписку или сервер',
+    splitTunneling: 'Split Tunneling',
+    splitTunnelOff: 'Выкл',
+    splitTunnelBypass: 'Исключить',
+    splitTunnelOnly: 'Только выбранные',
+    splitTunnelDesc: 'Пускать выбранные приложения/процессы в обход VPN или направлять через VPN только их.',
+    splitTunnelSelectApps: 'Выбрать приложения',
+    splitTunnelSelectProcesses: 'Выбрать процессы',
+    splitTunnelShowSystem: 'Системные приложения',
+    splitTunnelAddProcessHint: 'Имя процесса (напр. steam.exe)',
+    splitTunnelSearchHint: 'Поиск...',
+    splitTunnelRestartHint: 'Переподключитесь для применения изменений',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -201,6 +225,17 @@ class AxisStrings {
     timedOut: '超时',
     deleteSubscription: '删除订阅', subscriptionDeleted: '订阅已删除', subscriptionDeleteFailed: '删除订阅失败',
     noServersHint: '请添加订阅或服务器',
+    splitTunneling: '分流 (Split Tunneling)',
+    splitTunnelOff: '关闭',
+    splitTunnelBypass: '绕过',
+    splitTunnelOnly: '仅选中',
+    splitTunnelDesc: '让选中的应用/进程绕过 VPN，或仅让选中的应用/进程走 VPN。',
+    splitTunnelSelectApps: '选择应用',
+    splitTunnelSelectProcesses: '选择进程',
+    splitTunnelShowSystem: '显示系统应用',
+    splitTunnelAddProcessHint: '进程名（如 steam.exe）',
+    splitTunnelSearchHint: '搜索...',
+    splitTunnelRestartHint: '重新连接以应用更改',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {

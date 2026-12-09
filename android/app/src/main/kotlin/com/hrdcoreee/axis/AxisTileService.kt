@@ -54,6 +54,11 @@ class AxisTileService : TileService() {
             if (!launch.serverName.isNullOrBlank()) {
                 putExtra(AxisVpnService.EXTRA_SERVER_NAME, launch.serverName)
             }
+            putExtra(AxisVpnService.EXTRA_SPLIT_MODE, launch.splitMode)
+            putStringArrayListExtra(
+                AxisVpnService.EXTRA_SPLIT_PACKAGES,
+                ArrayList(launch.splitPackages)
+            )
         }
         ContextCompat.startForegroundService(this, startIntent)
         updateTileUi(active = true, subtitle = launch.serverName)
@@ -92,7 +97,9 @@ class AxisTileService : TileService() {
         val mihomoPath: String?,
         val dataDir: String,
         val configPath: String,
-        val serverName: String?
+        val serverName: String?,
+        val splitMode: String = "off",
+        val splitPackages: List<String> = emptyList()
     )
 
     private fun loadLaunchConfig(): LaunchConfig {
@@ -112,7 +119,16 @@ class AxisTileService : TileService() {
             val dataDir = json.optString("dataDir").takeIf { it.isNotBlank() } ?: defaultDataDir
             val configPath = json.optString("configPath").takeIf { it.isNotBlank() } ?: defaultConfigPath
             val serverName = json.optString("serverName").takeIf { it.isNotBlank() }
-            LaunchConfig(mihomo, dataDir, configPath, serverName)
+            val splitMode = json.optString("splitMode").takeIf { it.isNotBlank() } ?: "off"
+            val packages = mutableListOf<String>()
+            val arr = json.optJSONArray("splitPackages")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val pkg = arr.optString(i).trim()
+                    if (pkg.isNotEmpty()) packages.add(pkg)
+                }
+            }
+            LaunchConfig(mihomo, dataDir, configPath, serverName, splitMode, packages)
         } catch (_: Exception) {
             LaunchConfig(defaultMihomo, defaultDataDir, defaultConfigPath, null)
         }

@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.service.quicksettings.TileService
 import hev.htproxy.TProxyService
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.InetSocketAddress
@@ -27,6 +28,8 @@ class AxisVpnService : VpnService() {
         const val EXTRA_DATA_DIR = "data_dir"
         const val EXTRA_CONFIG_PATH = "config_path"
         const val EXTRA_SERVER_NAME = "server_name"
+        const val EXTRA_SPLIT_MODE = "split_mode"
+        const val EXTRA_SPLIT_PACKAGES = "split_packages"
         const val STATE_MARKER_FILE = "vpn_active"
         const val LAUNCH_CONFIG_FILE = "last_vpn_launch.json"
 
@@ -68,13 +71,15 @@ class AxisVpnService : VpnService() {
         val dataDir = intent?.getStringExtra(EXTRA_DATA_DIR)
         val configPath = intent?.getStringExtra(EXTRA_CONFIG_PATH)
         val serverName = intent?.getStringExtra(EXTRA_SERVER_NAME)?.trim()
+        val splitMode = intent?.getStringExtra(EXTRA_SPLIT_MODE)?.trim()
+        val splitPackages = intent?.getStringArrayListExtra(EXTRA_SPLIT_PACKAGES)
         if (!serverName.isNullOrEmpty()) {
             activeServerName = serverName
         }
-        saveLaunchConfig(mihomoPath, dataDir, configPath, serverName)
+        saveLaunchConfig(mihomoPath, dataDir, configPath, serverName, splitMode, splitPackages)
 
         startForegroundNotification()
-        startVpnAsync(mihomoPath, dataDir, configPath)
+        startVpnAsync(mihomoPath, dataDir, configPath, splitMode, splitPackages)
         return START_NOT_STICKY
     }
 
@@ -122,10 +127,16 @@ class AxisVpnService : VpnService() {
         startForeground(NOTIFICATION_ID, buildNotification())
     }
 
-    private fun startVpnAsync(mihomoPath: String?, dataDir: String?, configPath: String?) {
+    private fun startVpnAsync(
+        mihomoPath: String?,
+        dataDir: String?,
+        configPath: String?,
+        splitMode: String?,
+        splitPackages: List<String>?
+    ) {
         workerThread?.interrupt()
         val thread = Thread {
-            startVpnInternal(mihomoPath, dataDir, configPath)
+            startVpnInternal(mihomoPath, dataDir, configPath, splitMode, splitPackages)
         }.apply {
             isDaemon = true
             name = "AxisVpnStarter"
@@ -135,7 +146,13 @@ class AxisVpnService : VpnService() {
     }
 
     @Synchronized
-    private fun startVpnInternal(mihomoPath: String?, dataDir: String?, configPath: String?) {
+    private fun startVpnInternal(
+        mihomoPath: String?,
+        dataDir: String?,
+        configPath: String?,
+        splitMode: String?,
+        splitPackages: List<String>?
+    ) {
         if (tunInterface != null && isRunning) return
 
         // Stop any stale Mihomo instance before starting a fresh one.
@@ -157,9 +174,27 @@ class AxisVpnService : VpnService() {
             .addDnsServer("1.1.1.1")
             .addDnsServer("8.8.8.8")
 
-        try {
-            builder.addDisallowedApplication(packageName)
-        } catch (_: Exception) {
+        val packages = (splitPackages ?: emptyList()).filter { it.isNotBlank() && it != packageName }
+        if (splitMode == "only" && packages.isNotEmpty()) {
+            for (pkg in packages) {
+                try {
+                    builder.addAllowedApplication(pkg)
+                } catch (_: Exception) {
+                }
+            }
+        } else {
+            try {
+                builder.addDisallowedApplication(packageName)
+            } catch (_: Exception) {
+            }
+            if (splitMode == "bypass") {
+                for (pkg in packages) {
+                    try {
+                        builder.addDisallowedApplication(pkg)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
         }
 
         val pfd = builder.establish()
@@ -318,7 +353,9 @@ class AxisVpnService : VpnService() {
         mihomoPath: String?,
         dataDir: String?,
         configPath: String?,
-        serverName: String?
+        serverName: String?,
+        splitMode: String? = null,
+        splitPackages: List<String>? = null
     ) {
         try {
             val file = File(filesDir, LAUNCH_CONFIG_FILE)
@@ -335,6 +372,8 @@ class AxisVpnService : VpnService() {
             if (!dataDir.isNullOrBlank()) json.put("dataDir", dataDir)
             if (!configPath.isNullOrBlank()) json.put("configPath", configPath)
             if (!serverName.isNullOrBlank()) json.put("serverName", serverName)
+            if (!splitMode.isNullOrBlank()) json.put("splitMode", splitMode)
+            if (splitPackages != null) json.put("splitPackages", JSONArray(splitPackages))
             file.writeText(json.toString())
         } catch (_: Exception) {
         }

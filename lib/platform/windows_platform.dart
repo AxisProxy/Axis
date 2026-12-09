@@ -284,4 +284,37 @@ class WindowsAxisPlatform extends AxisPlatform {
 
   @override
   List<String> pingArgs(String host) => ['-n', '1', '-w', '2000', host];
+
+  @override
+  bool get supportsSplitTunnelManualAdd => true;
+
+  @override
+  Future<List<SplitTunnelEntry>> listSplitTunnelEntries() async {
+    try {
+      final res = await Process.run('tasklist', ['/FO', 'CSV', '/NH']);
+      if (res.exitCode != 0) return const [];
+      final lines = const LineSplitter().convert(res.stdout.toString());
+      final seen = <String>{};
+      const ignored = {'tasklist.exe', 'axis.exe', 'mihomo.exe', 'axis_service.exe'};
+      for (final line in lines) {
+        final trimmed = line.trim();
+        if (!trimmed.startsWith('"')) continue;
+        final endQuote = trimmed.indexOf('"', 1);
+        if (endQuote <= 1) continue;
+        final exe = trimmed.substring(1, endQuote).trim();
+        if (exe.isEmpty) continue;
+        final lower = exe.toLowerCase();
+        if (ignored.contains(lower) || !lower.endsWith('.exe')) continue;
+        seen.add(exe);
+      }
+      final entries = seen
+          .map((exe) => SplitTunnelEntry(id: exe, name: exe))
+          .toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      return entries;
+    } catch (e) {
+      debugPrint('tasklist failed: $e');
+      return const [];
+    }
+  }
 }

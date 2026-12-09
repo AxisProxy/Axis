@@ -2,14 +2,25 @@ package com.hrdcoreee.axis
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 class MainActivity : FlutterActivity() {
@@ -23,6 +34,9 @@ class MainActivity : FlutterActivity() {
     private var pendingDataDir: String? = null
     private var pendingConfigPath: String? = null
     private var pendingServerName: String? = null
+    private var pendingSplitMode: String = "off"
+    private var pendingSplitPackages: ArrayList<String> = arrayListOf()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -49,7 +63,26 @@ class MainActivity : FlutterActivity() {
                         val dataDir = call.argument<String>("dataDir")
                         val configPath = call.argument<String>("configPath")
                         val serverName = call.argument<String>("serverName")
-                        handleStartVpn(mihomoPath, dataDir, configPath, serverName, result)
+                        val splitMode = call.argument<String>("splitMode") ?: "off"
+                        val splitPackages = ArrayList(
+                            call.argument<List<String>>("splitPackages") ?: emptyList()
+                        )
+                        handleStartVpn(
+                            mihomoPath,
+                            dataDir,
+                            configPath,
+                            serverName,
+                            splitMode,
+                            splitPackages,
+                            result
+                        )
+                    }
+                    "getInstalledApps" -> handleGetInstalledApps(result)
+                    "setSplitTunnelConfig" -> {
+                        val mode = call.argument<String>("mode") ?: "off"
+                        val packages = call.argument<List<String>>("packages") ?: emptyList()
+                        saveSplitTunnelConfig(mode, packages)
+                        result.success(true)
                     }
                     "updateNotification" -> {
                         val serverName = call.argument<String>("serverName")
@@ -95,11 +128,80 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun handleGetInstalledApps(result: MethodChannel.Result) {
+        Thread {
+            try {
+                val pm = packageManager
+                val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+                val list = ArrayList<Map<String, Any?>>(apps.size)
+                for (app in apps) {
+                    if (app.packageName == packageName) continue
+                    val isSystem = (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+                        (app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+                    val label = pm.getApplicationLabel(app).toString()
+                    val iconBytes = try {
+                        drawableToPngBytes(pm.getApplicationIcon(app))
+                    } catch (_: Exception) {
+                        null
+                    }
+                    list.add(
+                        mapOf(
+                            "packageName" to app.packageName,
+                            "label" to label,
+                            "isSystem" to isSystem,
+                            "icon" to iconBytes
+                        )
+                    )
+                }
+                mainHandler.post { result.success(list) }
+            } catch (e: Exception) {
+                mainHandler.post { result.error("APPS_ERROR", e.message, null) }
+            }
+        }.start()
+    }
+
+    private fun drawableToPngBytes(drawable: Drawable): ByteArray? {
+        val size = 64
+        val bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) {
+            Bitmap.createScaledBitmap(drawable.bitmap, size, size, true)
+        } else {
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            drawable.setBounds(0, 0, size, size)
+            drawable.draw(canvas)
+            bmp
+        }
+        val stream = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.PNG, 85, stream)
+        return stream.toByteArray()
+    }
+
+    private fun saveSplitTunnelConfig(mode: String, packages: List<String>) {
+        try {
+            val file = File(filesDir, AxisVpnService.LAUNCH_CONFIG_FILE)
+            val json = if (file.exists()) {
+                try {
+                    JSONObject(file.readText())
+                } catch (_: Exception) {
+                    JSONObject()
+                }
+            } else {
+                JSONObject()
+            }
+            json.put("splitMode", mode)
+            json.put("splitPackages", JSONArray(packages))
+            file.writeText(json.toString())
+        } catch (_: Exception) {
+        }
+    }
+
     private fun handleStartVpn(
         mihomoPath: String?,
         dataDir: String?,
         configPath: String?,
         serverName: String?,
+        splitMode: String,
+        splitPackages: ArrayList<String>,
         result: MethodChannel.Result
     ) {
         val prepareIntent = VpnService.prepare(this)
@@ -109,10 +211,19 @@ class MainActivity : FlutterActivity() {
             pendingDataDir = dataDir
             pendingConfigPath = configPath
             pendingServerName = serverName
+            pendingSplitMode = splitMode
+            pendingSplitPackages = splitPackages
             @Suppress("DEPRECATION")
             startActivityForResult(prepareIntent, VPN_REQUEST_CODE)
         } else {
-            launchVpnService(mihomoPath, dataDir, configPath, serverName)
+            launchVpnService(
+                mihomoPath,
+                dataDir,
+                configPath,
+                serverName,
+                splitMode,
+                splitPackages
+            )
             result.success(true)
         }
     }
@@ -121,7 +232,9 @@ class MainActivity : FlutterActivity() {
         mihomoPath: String?,
         dataDir: String?,
         configPath: String?,
-        serverName: String?
+        serverName: String?,
+        splitMode: String,
+        splitPackages: ArrayList<String>
     ) {
         val intent = Intent(this, AxisVpnService::class.java).apply {
             action = AxisVpnService.ACTION_START
@@ -129,6 +242,8 @@ class MainActivity : FlutterActivity() {
             putExtra(AxisVpnService.EXTRA_DATA_DIR, dataDir)
             putExtra(AxisVpnService.EXTRA_CONFIG_PATH, configPath)
             putExtra(AxisVpnService.EXTRA_SERVER_NAME, serverName)
+            putExtra(AxisVpnService.EXTRA_SPLIT_MODE, splitMode)
+            putStringArrayListExtra(AxisVpnService.EXTRA_SPLIT_PACKAGES, splitPackages)
         }
         ContextCompat.startForegroundService(this, intent)
     }
@@ -142,13 +257,24 @@ class MainActivity : FlutterActivity() {
             val dataDir = pendingDataDir
             val configPath = pendingConfigPath
             val serverName = pendingServerName
+            val splitMode = pendingSplitMode
+            val splitPackages = pendingSplitPackages
             pendingVpnResult = null
             pendingMihomoPath = null
             pendingDataDir = null
             pendingConfigPath = null
             pendingServerName = null
+            pendingSplitMode = "off"
+            pendingSplitPackages = arrayListOf()
             if (resultCode == Activity.RESULT_OK) {
-                launchVpnService(mihomoPath, dataDir, configPath, serverName)
+                launchVpnService(
+                    mihomoPath,
+                    dataDir,
+                    configPath,
+                    serverName,
+                    splitMode,
+                    splitPackages
+                )
                 res?.success(true)
             } else {
                 res?.success(false)

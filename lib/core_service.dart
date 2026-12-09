@@ -102,6 +102,8 @@ class CoreSettings {
   final String dnsPrimary;
   final String dnsSecondary;
   final String routingRules;
+  final String splitTunnelMode;
+  final List<String> splitTunnelItems;
 
   const CoreSettings({
     this.tunEnabled = false,
@@ -109,6 +111,8 @@ class CoreSettings {
     this.dnsPrimary = '1.1.1.1',
     this.dnsSecondary = '8.8.8.8',
     this.routingRules = '',
+    this.splitTunnelMode = 'off',
+    this.splitTunnelItems = const [],
   });
 }
 
@@ -193,6 +197,10 @@ class CoreService {
 
   void applySettings(CoreSettings next) {
     settings = next;
+    unawaited(_platform.updateSplitTunnelConfig(
+      next.splitTunnelMode,
+      next.splitTunnelItems,
+    ));
   }
 
 
@@ -233,6 +241,11 @@ class CoreService {
   Future<bool> isVpnOrCoreAlive() => _platform.isVpnOrCoreAlive();
 
   Future<DateTime?> getConnectedSince() => _platform.getConnectedSince();
+
+  bool get supportsSplitTunnelManualAdd => _platform.supportsSplitTunnelManualAdd;
+
+  Future<List<SplitTunnelEntry>> listSplitTunnelEntries() =>
+      _platform.listSplitTunnelEntries();
 
   Future<void> updateActiveServer(String? serverName) =>
       _platform.updateActiveServer(serverName);
@@ -311,7 +324,10 @@ geox-url:
       if (parsed.geoxYaml.isNotEmpty) {
         geoxSection = parsed.geoxYaml;
       }
-      final combinedRules = [...customRules, ...parsed.rules];
+      final combinedRules = _applyWindowsSplitTunnelRules(
+        [...customRules, ...parsed.rules],
+        fallbackProxyTarget: _inferYamlProxyTarget(parsed.rules),
+      );
       rulesSection = combinedRules.isEmpty
           ? '  - MATCH,DIRECT'
           : combinedRules.map((r) => '  - $r').join('\n');
@@ -339,7 +355,11 @@ proxy-groups:
 $groupItems''';
       final normalizedCustom = customRules.map((r) => _replaceProxyAlias(r, 'PROXY')).toList();
       final hasMatch = normalizedCustom.any((r) => r.toUpperCase().startsWith('MATCH,'));
-      final combined = hasMatch ? normalizedCustom : [...normalizedCustom, 'MATCH,PROXY'];
+      final baseRules = hasMatch ? normalizedCustom : [...normalizedCustom, 'MATCH,PROXY'];
+      final combined = _applyWindowsSplitTunnelRules(
+        baseRules,
+        fallbackProxyTarget: 'PROXY',
+      );
       rulesSection = combined.map((r) => '  - $r').join('\n');
     }
 
@@ -661,6 +681,51 @@ JSON.stringify(__axisRes);
         return;
       }
     }
+  }
+
+  String _inferYamlProxyTarget(List<String> rules) {
+    if (_selectorSelections.isNotEmpty) {
+      return _selectorSelections.keys.first;
+    }
+    for (final rule in rules.reversed) {
+      final parts = rule.split(',');
+      if (parts.length >= 2 && parts.first.trim().toUpperCase() == 'MATCH') {
+        final target = parts.last.trim();
+        if (target.isNotEmpty && target.toUpperCase() != 'DIRECT' && target.toUpperCase() != 'REJECT') {
+          return target;
+        }
+      }
+    }
+    return 'PROXY';
+  }
+
+  List<String> _applyWindowsSplitTunnelRules(
+    List<String> rules, {
+    required String fallbackProxyTarget,
+  }) {
+    if (!_platform.supportsProxyModes) return rules;
+    final items = settings.splitTunnelItems
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (settings.splitTunnelMode == 'off' || items.isEmpty) {
+      return rules;
+    }
+
+    if (settings.splitTunnelMode == 'bypass') {
+      final bypassRules = items.map((exe) => 'PROCESS-NAME,$exe,DIRECT');
+      return [...bypassRules, ...rules];
+    }
+
+    if (settings.splitTunnelMode == 'only') {
+      final onlyRules = items.map((exe) => 'PROCESS-NAME,$exe,$fallbackProxyTarget');
+      final withoutMatch = rules
+          .where((r) => !r.trim().toUpperCase().startsWith('MATCH,'))
+          .toList();
+      return [...onlyRules, ...withoutMatch, 'MATCH,DIRECT'];
+    }
+
+    return rules;
   }
 
   List<String> _parseCustomRoutingRules(String raw) {

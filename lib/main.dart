@@ -67,6 +67,8 @@ class _AxisAppState extends State<AxisApp> {
   final CoreService _wizardCoreService = CoreService();
   List<String> _favorites = [];
   String _routingRules = '';
+  String _splitTunnelMode = 'off';
+  List<String> _splitTunnelItems = [];
   String? _activeSubscriptionId;
   Map<String, String> _selectorSelections = {};
 
@@ -123,6 +125,8 @@ class _AxisAppState extends State<AxisApp> {
           _blurIpEnabled = data['blurIpEnabled'] ?? true;
           _favorites = List<String>.from(data['favorites'] ?? []);
           _routingRules = data['routingRules'] ?? '';
+          _splitTunnelMode = (data['splitTunnelMode'] ?? 'off').toString();
+          _splitTunnelItems = List<String>.from(data['splitTunnelItems'] ?? []);
           _activeSubscriptionId = data['activeSubscriptionId'];
           final rawSelectors = data['selectorSelections'];
           if (rawSelectors is Map) {
@@ -164,6 +168,8 @@ class _AxisAppState extends State<AxisApp> {
         'blurIpEnabled': _blurIpEnabled,
         'favorites': _favorites,
         'routingRules': _routingRules,
+        'splitTunnelMode': _splitTunnelMode,
+        'splitTunnelItems': _splitTunnelItems,
         'activeSubscriptionId': _activeSubscriptionId,
         'selectorSelections': _selectorSelections,
       };
@@ -263,6 +269,8 @@ class _AxisAppState extends State<AxisApp> {
           'blurIpEnabled': _blurIpEnabled,
           'favorites': _favorites,
           'routingRules': _routingRules,
+          'splitTunnelMode': _splitTunnelMode,
+          'splitTunnelItems': _splitTunnelItems,
           'activeSubscriptionId': _activeSubscriptionId,
           'selectorSelections': _selectorSelections,
         },
@@ -296,6 +304,13 @@ class _AxisAppState extends State<AxisApp> {
               newConfig['favorites'] ?? _favorites,
             );
             _routingRules = newConfig['routingRules'] ?? _routingRules;
+            _splitTunnelMode =
+                (newConfig['splitTunnelMode'] ?? _splitTunnelMode).toString();
+            if (newConfig['splitTunnelItems'] is List) {
+              _splitTunnelItems = List<String>.from(
+                newConfig['splitTunnelItems'] as List,
+              );
+            }
             _activeSubscriptionId = newConfig['activeSubscriptionId'];
             if (newConfig['selectorSelections'] is Map) {
               _selectorSelections = Map<String, String>.from(
@@ -526,6 +541,10 @@ class _MainNavigationState extends State<MainNavigation>
         dnsPrimary: widget.config['dnsPrimary'] ?? '1.1.1.1',
         dnsSecondary: widget.config['dnsSecondary'] ?? '8.8.8.8',
         routingRules: widget.config['routingRules'] ?? '',
+        splitTunnelMode: (widget.config['splitTunnelMode'] ?? 'off').toString(),
+        splitTunnelItems: List<String>.from(
+          widget.config['splitTunnelItems'] ?? const [],
+        ),
       ),
     );
     _coreService.applyActiveSubscriptionId(
@@ -1757,6 +1776,10 @@ class _MainNavigationState extends State<MainNavigation>
         dnsPrimary: _dnsPrimaryController.text.trim(),
         dnsSecondary: _dnsSecondaryController.text.trim(),
         routingRules: widget.config['routingRules'] ?? '',
+        splitTunnelMode: (widget.config['splitTunnelMode'] ?? 'off').toString(),
+        splitTunnelItems: List<String>.from(
+          widget.config['splitTunnelItems'] ?? const [],
+        ),
       ),
     );
     _emitConfigChange({
@@ -4284,6 +4307,12 @@ function main(config, profileName) {
                     customDnsEnabled: v,
                     dnsPrimary: _dnsPrimaryController.text.trim(),
                     dnsSecondary: _dnsSecondaryController.text.trim(),
+                    routingRules: widget.config['routingRules'] ?? '',
+                    splitTunnelMode:
+                        (widget.config['splitTunnelMode'] ?? 'off').toString(),
+                    splitTunnelItems: List<String>.from(
+                      widget.config['splitTunnelItems'] ?? const [],
+                    ),
                   ),
                 );
               },
@@ -4371,6 +4400,9 @@ function main(config, profileName) {
         ),
       ),
     ),
+    const SizedBox(height: 28),
+    _sectionHeader(s.splitTunneling, cs),
+    _splitTunnelSettingsCard(cs),
     const SizedBox(height: 28),
     _sectionHeader(s.routingRules, cs),
     Card(
@@ -4803,6 +4835,11 @@ function main(config, profileName) {
               dnsPrimary: _dnsPrimaryController.text.trim(),
               dnsSecondary: _dnsSecondaryController.text.trim(),
               routingRules: nextRules,
+              splitTunnelMode:
+                  (widget.config['splitTunnelMode'] ?? 'off').toString(),
+              splitTunnelItems: List<String>.from(
+                widget.config['splitTunnelItems'] ?? const [],
+              ),
             ),
           );
           _emitConfigChange({...widget.config, 'routingRules': nextRules});
@@ -4876,6 +4913,389 @@ function main(config, profileName) {
           ],
         );
       },
+    );
+  }
+
+  Widget _splitTunnelSettingsCard(ColorScheme cs) {
+    final mode = (widget.config['splitTunnelMode'] ?? 'off').toString();
+    final items = List<String>.from(widget.config['splitTunnelItems'] ?? const []);
+    final buttonLabel = _coreService.supportsSplitTunnelManualAdd
+        ? s.splitTunnelSelectProcesses
+        : s.splitTunnelSelectApps;
+
+    void applyMode(String nextMode) {
+      _coreService.applySettings(
+        CoreSettings(
+          tunEnabled: widget.config['tunEnabled'] ?? false,
+          customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
+          dnsPrimary: _dnsPrimaryController.text.trim(),
+          dnsSecondary: _dnsSecondaryController.text.trim(),
+          routingRules: widget.config['routingRules'] ?? '',
+          splitTunnelMode: nextMode,
+          splitTunnelItems: items,
+        ),
+      );
+      _emitConfigChange({...widget.config, 'splitTunnelMode': nextMode});
+    }
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              s.splitTunnelDesc,
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<String>(
+                segments: [
+                  ButtonSegment(value: 'off', label: Text(s.splitTunnelOff)),
+                  ButtonSegment(
+                    value: 'bypass',
+                    label: Text(s.splitTunnelBypass),
+                  ),
+                  ButtonSegment(value: 'only', label: Text(s.splitTunnelOnly)),
+                ],
+                selected: {mode},
+                onSelectionChanged: (selected) {
+                  if (selected.isNotEmpty) applyMode(selected.first);
+                },
+              ),
+            ),
+            if (mode != 'off') ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => _showSplitTunnelPickerDialog(),
+                    icon: const Icon(Icons.apps_rounded, size: 18),
+                    label: Text('$buttonLabel (${items.length})'),
+                  ),
+                  if (_isConnected)
+                    Text(
+                      s.splitTunnelRestartHint,
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showSplitTunnelPickerDialog() async {
+    final savedItems = List<String>.from(
+      widget.config['splitTunnelItems'] ?? const [],
+    );
+    final nextItems = await showDialog<List<String>>(
+      context: context,
+      builder: (_) => _SplitTunnelPickerDialog(
+        coreService: _coreService,
+        strings: s,
+        initialSelected: savedItems,
+      ),
+    );
+    if (nextItems == null || !mounted) return;
+    _coreService.applySettings(
+      CoreSettings(
+        tunEnabled: widget.config['tunEnabled'] ?? false,
+        customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
+        dnsPrimary: _dnsPrimaryController.text.trim(),
+        dnsSecondary: _dnsSecondaryController.text.trim(),
+        routingRules: widget.config['routingRules'] ?? '',
+        splitTunnelMode: (widget.config['splitTunnelMode'] ?? 'off').toString(),
+        splitTunnelItems: nextItems,
+      ),
+    );
+    _emitConfigChange({...widget.config, 'splitTunnelItems': nextItems});
+  }
+}
+
+class _SplitTunnelPickerDialog extends StatefulWidget {
+  final CoreService coreService;
+  final AxisStrings strings;
+  final List<String> initialSelected;
+
+  const _SplitTunnelPickerDialog({
+    required this.coreService,
+    required this.strings,
+    required this.initialSelected,
+  });
+
+  @override
+  State<_SplitTunnelPickerDialog> createState() =>
+      _SplitTunnelPickerDialogState();
+}
+
+class _SplitTunnelPickerDialogState extends State<_SplitTunnelPickerDialog> {
+  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _manualController = TextEditingController();
+  late final Set<String> _selected = widget.initialSelected.toSet();
+  bool _showSystem = false;
+  bool _isLoading = true;
+  List<SplitTunnelEntry> _entries = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadEntries();
+  }
+
+  Future<void> _loadEntries() async {
+    final loaded = await widget.coreService.listSplitTunnelEntries();
+    if (!mounted) return;
+    final existingIds = loaded.map((e) => e.id).toSet();
+    final combined = [...loaded];
+    for (final id in _selected) {
+      if (!existingIds.contains(id)) {
+        combined.add(SplitTunnelEntry(id: id, name: id));
+      }
+    }
+    setState(() {
+      _entries = combined;
+      _isLoading = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _manualController.dispose();
+    super.dispose();
+  }
+
+  void _addManualProcess() {
+    var raw = _manualController.text.trim();
+    if (raw.isEmpty) return;
+    if (!raw.toLowerCase().endsWith('.exe')) {
+      raw = '$raw.exe';
+    }
+    _manualController.clear();
+    setState(() {
+      _selected.add(raw);
+      if (!_entries.any((e) => e.id.toLowerCase() == raw.toLowerCase())) {
+        _entries = [SplitTunnelEntry(id: raw, name: raw), ..._entries];
+      }
+    });
+  }
+
+  void _save() {
+    final nextItems = _selected.toList()..sort();
+    Navigator.pop(context, nextItems);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final s = widget.strings;
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final query = _searchController.text.trim().toLowerCase();
+
+    final filtered = _entries.where((e) {
+      if (!_showSystem && e.isSystem && !_selected.contains(e.id)) {
+        return false;
+      }
+      if (query.isEmpty) return true;
+      return e.name.toLowerCase().contains(query) ||
+          e.id.toLowerCase().contains(query);
+    }).toList()
+      ..sort((a, b) {
+        final aSel = _selected.contains(a.id);
+        final bSel = _selected.contains(b.id);
+        if (aSel != bSel) return aSel ? -1 : 1;
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+
+    Widget buildBody() {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final maxH = constraints.hasBoundedHeight
+              ? constraints.maxHeight
+              : MediaQuery.sizeOf(context).height * 0.72;
+          return SizedBox(
+            height: maxH,
+            child: Column(
+              children: [
+                TextField(
+                  controller: _searchController,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: s.splitTunnelSearchHint,
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (widget.coreService.supportsSplitTunnelManualAdd) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _manualController,
+                          onSubmitted: (_) => _addManualProcess(),
+                          decoration: InputDecoration(
+                            hintText: s.splitTunnelAddProcessHint,
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonalIcon(
+                        onPressed: _addManualProcess,
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: Text(s.add),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ] else ...[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilterChip(
+                      label: Text(s.splitTunnelShowSystem),
+                      selected: _showSystem,
+                      onSelected: (v) => setState(() => _showSystem = v),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Expanded(
+                  child: _isLoading
+                      ? const Center(child: CircularProgressIndicator())
+                      : ListView.builder(
+                          itemCount: filtered.length,
+                          itemBuilder: (_, index) {
+                            final item = filtered[index];
+                            final checked = _selected.contains(item.id);
+                            return CheckboxListTile(
+                              value: checked,
+                              dense: true,
+                              controlAffinity: ListTileControlAffinity.trailing,
+                              secondary: item.icon != null
+                                  ? ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Image.memory(
+                                        item.icon!,
+                                        width: 34,
+                                        height: 34,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    )
+                                  : Icon(
+                                      widget.coreService
+                                              .supportsSplitTunnelManualAdd
+                                          ? Icons.terminal_rounded
+                                          : Icons.android_rounded,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                              title: Text(
+                                item.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: item.id != item.name
+                                  ? Text(
+                                      item.id,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    )
+                                  : null,
+                              onChanged: (v) {
+                                setState(() {
+                                  if (v == true) {
+                                    _selected.add(item.id);
+                                  } else {
+                                    _selected.remove(item.id);
+                                  }
+                                });
+                              },
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    }
+
+    if (isCompact) {
+      return Dialog.fullscreen(
+        child: Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: () => Navigator.pop(context),
+            ),
+            title: Text(
+              s.splitTunneling,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            actions: [
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: FilledButton(
+                  onPressed: _save,
+                  child: Text(s.save),
+                ),
+              ),
+            ],
+          ),
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: buildBody(),
+          ),
+        ),
+      );
+    }
+
+    return AlertDialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+      ),
+      title: Text(
+        s.splitTunneling,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: SizedBox(
+          width: double.maxFinite,
+          height: 460,
+          child: buildBody(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(s.cancel),
+        ),
+        FilledButton(
+          onPressed: _save,
+          child: Text(s.save),
+        ),
+      ],
     );
   }
 }
