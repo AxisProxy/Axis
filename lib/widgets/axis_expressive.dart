@@ -1506,7 +1506,7 @@ class AxisFloatingNavRail extends StatelessWidget {
 
 /// Floating M3 Expressive bottom navigation capsule for compact windows,
 /// sharing the same spring-sliding indicator and live status dot.
-class AxisFloatingNavBar extends StatelessWidget {
+class AxisFloatingNavBar extends StatefulWidget {
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
   final List<AxisNavDestination> destinations;
@@ -1523,9 +1523,83 @@ class AxisFloatingNavBar extends StatelessWidget {
   });
 
   @override
+  State<AxisFloatingNavBar> createState() => _AxisFloatingNavBarState();
+}
+
+class _AxisFloatingNavBarState extends State<AxisFloatingNavBar> {
+  bool _isDragging = false;
+  double? _dragLeft;
+  int? _hoveredIndex;
+
+  void _beginDrag(double localX, double slotWidth) {
+    final maxLeft = (widget.destinations.length - 1) * slotWidth;
+    final activeLeft = widget.selectedIndex * slotWidth;
+    // If the user grabs inside the current pill, keep its position so it never jumps;
+    // otherwise glide it smoothly to the finger.
+    final insideActivePill =
+        localX >= activeLeft && localX <= activeLeft + slotWidth;
+    final initialLeft = insideActivePill
+        ? activeLeft
+        : (localX - slotWidth / 2).clamp(0.0, maxLeft);
+    final hovered = ((initialLeft + slotWidth / 2) / slotWidth)
+        .floor()
+        .clamp(0, widget.destinations.length - 1);
+    HapticFeedback.selectionClick();
+    setState(() {
+      _isDragging = true;
+      _dragLeft = initialLeft;
+      _hoveredIndex = hovered;
+    });
+  }
+
+  void _updateDragByDelta(double dx, double slotWidth) {
+    if (!_isDragging) return;
+    final maxLeft = (widget.destinations.length - 1) * slotWidth;
+    final nextLeft = ((_dragLeft ?? widget.selectedIndex * slotWidth) + dx)
+        .clamp(0.0, maxLeft);
+    _applyDragLeft(nextLeft, slotWidth);
+  }
+
+  void _updateDragToX(double localX, double slotWidth) {
+    if (!_isDragging) return;
+    final maxLeft = (widget.destinations.length - 1) * slotWidth;
+    final nextLeft = (localX - slotWidth / 2).clamp(0.0, maxLeft);
+    _applyDragLeft(nextLeft, slotWidth);
+  }
+
+  void _applyDragLeft(double nextLeft, double slotWidth) {
+    final nextHovered = ((nextLeft + slotWidth / 2) / slotWidth)
+        .floor()
+        .clamp(0, widget.destinations.length - 1);
+    if (nextHovered != _hoveredIndex) {
+      HapticFeedback.selectionClick();
+    }
+    setState(() {
+      _dragLeft = nextLeft;
+      _hoveredIndex = nextHovered;
+    });
+  }
+
+  void _endDrag({bool cancelled = false}) {
+    if (!_isDragging) return;
+    final target = cancelled ? null : _hoveredIndex;
+    setState(() {
+      _isDragging = false;
+      _dragLeft = null;
+      _hoveredIndex = null;
+    });
+    if (target != null && target != widget.selectedIndex) {
+      HapticFeedback.lightImpact();
+      widget.onDestinationSelected(target);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final effectiveIndex =
+        _isDragging ? (_hoveredIndex ?? widget.selectedIndex) : widget.selectedIndex;
 
     return SafeArea(
       top: false,
@@ -1552,81 +1626,128 @@ class AxisFloatingNavBar extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(6),
             child: LayoutBuilder(
-          builder: (context, constraints) {
-            final slotWidth = constraints.maxWidth / destinations.length;
-            return Stack(
-              children: [
-                AnimatedPositioned(
-                  duration: MdMotion.fastSpatialDuration,
-                  curve: MdMotion.expressiveDefaultSpatial,
-                  left: selectedIndex * slotWidth,
-                  top: 0,
-                  bottom: 0,
-                  width: slotWidth,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: cs.secondaryContainer,
-                      borderRadius: BorderRadius.circular(22),
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    for (var i = 0; i < destinations.length; i++)
-                      Expanded(
-                        child: () {
-                          final dest = destinations[i];
-                          final selected = i == selectedIndex;
-                          final fg = selected
-                              ? cs.onSecondaryContainer
-                              : cs.onSurfaceVariant;
-                          return Material(
-                            color: Colors.transparent,
-                            borderRadius: BorderRadius.circular(22),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: () => onDestinationSelected(i),
+              builder: (context, constraints) {
+                final slotWidth =
+                    constraints.maxWidth / widget.destinations.length;
+                final pillLeft =
+                    _isDragging && _dragLeft != null
+                        ? _dragLeft!
+                        : widget.selectedIndex * slotWidth;
+                return GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragStart: (details) =>
+                      _beginDrag(details.localPosition.dx, slotWidth),
+                  onHorizontalDragUpdate: (details) =>
+                      _updateDragByDelta(details.delta.dx, slotWidth),
+                  onHorizontalDragEnd: (_) => _endDrag(),
+                  onHorizontalDragCancel: () => _endDrag(cancelled: true),
+                  onLongPressStart: (details) =>
+                      _beginDrag(details.localPosition.dx, slotWidth),
+                  onLongPressMoveUpdate: (details) =>
+                      _updateDragToX(details.localPosition.dx, slotWidth),
+                  onLongPressEnd: (_) => _endDrag(),
+                  onLongPressCancel: () => _endDrag(cancelled: true),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      AnimatedPositioned(
+                        duration: _isDragging
+                            ? Duration.zero
+                            : MdMotion.fastSpatialDuration,
+                        curve: MdMotion.expressiveDefaultSpatial,
+                        left: pillLeft,
+                        top: 0,
+                        bottom: 0,
+                        width: slotWidth,
+                        child: AnimatedScale(
+                          scale: _isDragging ? 1.07 : 1.0,
+                          duration: MdMotion.fastSpatialDuration,
+                          curve: MdMotion.expressiveFastSpatial,
+                          child: AnimatedContainer(
+                            duration: MdMotion.fastEffectsDuration,
+                            decoration: BoxDecoration(
+                              color: _isDragging
+                                  ? cs.secondaryContainer.withValues(alpha: 0.85)
+                                  : cs.secondaryContainer,
                               borderRadius: BorderRadius.circular(22),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  _NavIconWithStatus(
-                                    icon: selected
-                                        ? dest.selectedIcon
-                                        : dest.icon,
-                                    color: fg,
-                                    selected: selected,
-                                    showStatusDot: dest.showStatusDot,
-                                    isConnected: isConnected,
-                                    isConnecting: isConnecting,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    dest.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textTheme.labelSmall?.copyWith(
-                                      color: fg,
-                                      fontWeight: selected
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
+                              border: Border.all(
+                                color: Colors.white.withValues(
+                                  alpha: _isDragging ? 0.28 : 0.0,
+                                ),
+                                width: 1.2,
+                              ),
+                              boxShadow: _isDragging
+                                  ? [
+                                      BoxShadow(
+                                        color: cs.primary.withValues(alpha: 0.16),
+                                        blurRadius: 14,
+                                        spreadRadius: 1,
+                                      ),
+                                    ]
+                                  : const [],
+                            ),
+                          ),
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          for (var i = 0; i < widget.destinations.length; i++)
+                            Expanded(
+                              child: () {
+                                final dest = widget.destinations[i];
+                                final selected = i == effectiveIndex;
+                                final fg = selected
+                                    ? cs.onSecondaryContainer
+                                    : cs.onSurfaceVariant;
+                                return Material(
+                                  color: Colors.transparent,
+                                  borderRadius: BorderRadius.circular(22),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: () => widget.onDestinationSelected(i),
+                                    borderRadius: BorderRadius.circular(22),
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        _NavIconWithStatus(
+                                          icon: selected
+                                              ? dest.selectedIcon
+                                              : dest.icon,
+                                          color: fg,
+                                          selected: selected,
+                                          showStatusDot: dest.showStatusDot,
+                                          isConnected: widget.isConnected,
+                                          isConnecting: widget.isConnecting,
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          dest.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: textTheme.labelSmall?.copyWith(
+                                            color: fg,
+                                            fontWeight: selected
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ],
-                              ),
+                                );
+                              }(),
                             ),
-                          );
-                        }(),
+                        ],
                       ),
-                  ],
-                ),
-              ],
-            );
-          },
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
         ),
       ),
-    ),
-    ),
     );
   }
 }
