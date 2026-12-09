@@ -1969,6 +1969,7 @@ class _MainNavigationState extends State<MainNavigation>
           ];
 
           return Scaffold(
+            extendBody: isCompact,
             backgroundColor: cs.surface,
             bottomNavigationBar: isCompact
                 ? ValueListenableBuilder<int>(
@@ -2656,10 +2657,10 @@ class _MainNavigationState extends State<MainNavigation>
       return LayoutBuilder(
         builder: (context, constraints) {
           return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 28, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 28, 16, 96),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                minHeight: (constraints.maxHeight - 44).clamp(0.0, double.infinity),
+                minHeight: (constraints.maxHeight - 124).clamp(0.0, double.infinity),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3038,9 +3039,13 @@ class _MainNavigationState extends State<MainNavigation>
                           return true;
                         }).toList();
                         return ListView(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: MdSpacing.md,
-                            vertical: MdSpacing.xs,
+                          padding: EdgeInsets.fromLTRB(
+                            MdSpacing.md,
+                            MdSpacing.xs,
+                            MdSpacing.md,
+                            MediaQuery.sizeOf(context).width < 600
+                                ? 96
+                                : MdSpacing.xs,
                           ),
                           children: [
                             ...selectors.map(
@@ -3110,9 +3115,11 @@ class _MainNavigationState extends State<MainNavigation>
                     ),
                   )
                 : ListView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 4,
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      4,
+                      12,
+                      MediaQuery.sizeOf(context).width < 600 ? 96 : 16,
                     ),
                     children: groups.map((group) {
                       final isActive = group.id == activeId;

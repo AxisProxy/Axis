@@ -1641,10 +1641,10 @@ class _AxisFloatingNavBarState extends State<AxisFloatingNavBar> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(28),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
             child: Container(
               decoration: BoxDecoration(
-                color: cs.surfaceContainerLow.withValues(alpha: 0.72),
+                color: cs.surfaceContainerLow.withValues(alpha: 0.62),
                 borderRadius: BorderRadius.circular(28),
                 border: Border.all(
                   color: cs.outlineVariant.withValues(alpha: 0.42),
