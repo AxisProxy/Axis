@@ -1294,7 +1294,10 @@ class _MainNavigationState extends State<MainNavigation>
                 const SizedBox(height: 10),
                 TextField(
                   controller: linkCtrl,
-                  decoration: InputDecoration(labelText: s.serverLink),
+                  decoration: InputDecoration(
+                    labelText: s.serverLink,
+                    suffixIcon: _qrScanSuffixIcon(linkCtrl),
+                  ),
                 ),
               ],
             ),
@@ -1347,7 +1350,10 @@ class _MainNavigationState extends State<MainNavigation>
               children: [
                 TextField(
                   controller: urlCtrl,
-                  decoration: InputDecoration(labelText: s.subUrl),
+                  decoration: InputDecoration(
+                    labelText: s.subUrl,
+                    suffixIcon: _qrScanSuffixIcon(urlCtrl),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -5070,6 +5076,21 @@ function main(config, profileName) {
       ),
     );
     _emitConfigChange({...widget.config, 'splitTunnelItems': nextItems});
+  }
+
+  Widget? _qrScanSuffixIcon(TextEditingController ctrl) {
+    if (!_platform.supportsQrScanner) return null;
+    return IconButton(
+      tooltip: s.qrCode,
+      icon: const Icon(Icons.qr_code_scanner_rounded),
+      onPressed: () async {
+        final scanned = await _platform.scanQrCode();
+        if (scanned != null && scanned.isNotEmpty) {
+          ctrl.text = scanned;
+          ctrl.selection = TextSelection.collapsed(offset: scanned.length);
+        }
+      },
+    );
   }
 
   Future<void> _showLiveMonitorDialog() async {

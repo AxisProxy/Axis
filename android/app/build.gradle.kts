@@ -78,4 +78,5 @@ flutter {
 
 dependencies {
     implementation(files("libs/hev-socks5-tunnel.aar"))
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }

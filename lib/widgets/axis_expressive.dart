@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../core_service.dart';
 import '../localization.dart';
+import '../platform/axis_platform.dart';
 import '../theme/m3_tokens.dart';
 
 /// Compact M3 Expressive status dot (filled when active, hollow ring when idle).
@@ -1958,7 +1959,6 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
     Color(0xFF5E35B1), // Deep Purple
     Color(0xFFD81B60), // Pink
     Color(0xFFFB8C00), // Amber
-    Color(0xFF43A047), // Green
   ];
 
   int _step = 0;
@@ -2003,6 +2003,15 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
     if (text.isEmpty || !mounted) return;
     setState(() {
       _urlController.text = text;
+      _errorText = null;
+    });
+  }
+
+  Future<void> _scanQrIntoUrl() async {
+    final scanned = await AxisPlatform.instance.scanQrCode();
+    if (scanned == null || scanned.isEmpty || !mounted) return;
+    setState(() {
+      _urlController.text = scanned;
       _errorText = null;
     });
   }
@@ -2660,10 +2669,21 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
                     decoration: InputDecoration(
                       labelText: s.subUrl,
                       prefixIcon: const Icon(Icons.link_rounded),
-                      suffixIcon: IconButton(
-                        tooltip: s.wizardPaste,
-                        icon: const Icon(Icons.content_paste_rounded),
-                        onPressed: _isBusy ? null : _pasteFromClipboard,
+                      suffixIcon: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (AxisPlatform.instance.supportsQrScanner)
+                            IconButton(
+                              tooltip: s.qrCode,
+                              icon: const Icon(Icons.qr_code_scanner_rounded),
+                              onPressed: _isBusy ? null : _scanQrIntoUrl,
+                            ),
+                          IconButton(
+                            tooltip: s.wizardPaste,
+                            icon: const Icon(Icons.content_paste_rounded),
+                            onPressed: _isBusy ? null : _pasteFromClipboard,
+                          ),
+                        ],
                       ),
                       filled: true,
                       fillColor: cs.surfaceContainerHigh,

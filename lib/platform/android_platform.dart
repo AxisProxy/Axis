@@ -27,6 +27,8 @@ class AndroidAxisPlatform extends AxisPlatform {
   bool get supportsSelfUpdate => true;
   @override
   bool get supportsWindowControls => false;
+  @override
+  bool get supportsQrScanner => true;
 
   @override
   bool get isCoreRunning => _coreRunning;
@@ -194,6 +196,18 @@ class AndroidAxisPlatform extends AxisPlatform {
       });
     } catch (e) {
       debugPrint('setSplitTunnelConfig failed: $e');
+    }
+  }
+
+  @override
+  Future<String?> scanQrCode() async {
+    try {
+      final raw = await _nativeChannel.invokeMethod<String>('scanQrCode');
+      final trimmed = raw?.trim();
+      return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    } catch (e) {
+      debugPrint('scanQrCode failed: $e');
+      return null;
     }
   }
 

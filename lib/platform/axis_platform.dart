@@ -76,6 +76,12 @@ abstract class AxisPlatform {
   /// Поддерживает ли платформа ручной ввод имени процесса (Windows).
   bool get supportsSplitTunnelManualAdd => false;
 
+  /// Поддерживает ли платформа встроенный сканер QR-кодов.
+  bool get supportsQrScanner => false;
+
+  /// Открывает сканер QR-кода и возвращает распознанную строку (или null).
+  Future<String?> scanQrCode() async => null;
+
   /// Список установленных приложений (Android) или запущенных процессов (Windows).
   Future<List<SplitTunnelEntry>> listSplitTunnelEntries() async => const [];
 

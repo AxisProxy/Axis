@@ -22,6 +22,7 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.google.zxing.integration.android.IntentIntegrator
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -48,6 +49,7 @@ class MainActivity : FlutterActivity() {
     private var pendingSplitMode: String = "off"
     private var pendingSplitPackages: ArrayList<String> = arrayListOf()
     private var pendingInstallApkPath: String? = null
+    private var pendingQrResult: MethodChannel.Result? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -120,6 +122,21 @@ class MainActivity : FlutterActivity() {
                     "installApk" -> {
                         val path = call.argument<String>("path")
                         result.success(handleInstallApk(path))
+                    }
+                    "scanQrCode" -> {
+                        if (pendingQrResult != null) {
+                            result.error("BUSY", "QR scan already in progress", null)
+                            return@setMethodCallHandler
+                        }
+                        pendingQrResult = result
+                        @Suppress("DEPRECATION")
+                        IntentIntegrator(this).apply {
+                            setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                            setOrientationLocked(true)
+                            setBeepEnabled(false)
+                            setPrompt("")
+                            initiateScan()
+                        }
                     }
                     "updateNotification" -> {
                         val serverName = call.argument<String>("serverName")
@@ -396,6 +413,14 @@ class MainActivity : FlutterActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val scanResult = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
+        if (scanResult != null) {
+            val res = pendingQrResult
+            pendingQrResult = null
+            val contents = scanResult.contents?.trim()
+            res?.success(if (contents.isNullOrEmpty()) null else contents)
+            return
+        }
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == VPN_REQUEST_CODE) {
             val res = pendingVpnResult
