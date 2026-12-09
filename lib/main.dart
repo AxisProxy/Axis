@@ -1977,22 +1977,24 @@ class _MainNavigationState extends State<MainNavigation>
                 ),
                 isCompact
                     ? SafeArea(bottom: false, child: content)
-                    : Row(
-                        children: [
-                          ValueListenableBuilder<int>(
-                            valueListenable: _selectedIndexNotifier,
-                            builder: (context, selectedIndex, _) {
-                              return AxisFloatingNavRail(
-                                selectedIndex: selectedIndex,
-                                onDestinationSelected: _selectTab,
-                                destinations: navDestinations,
-                                isConnected: _isConnected,
-                                isConnecting: _isConnecting,
-                              );
-                            },
-                          ),
-                          Expanded(child: content),
-                        ],
+                    : SafeArea(
+                        child: Row(
+                          children: [
+                            ValueListenableBuilder<int>(
+                              valueListenable: _selectedIndexNotifier,
+                              builder: (context, selectedIndex, _) {
+                                return AxisFloatingNavRail(
+                                  selectedIndex: selectedIndex,
+                                  onDestinationSelected: _selectTab,
+                                  destinations: navDestinations,
+                                  isConnected: _isConnected,
+                                  isConnecting: _isConnecting,
+                                );
+                              },
+                            ),
+                            Expanded(child: content),
+                          ],
+                        ),
                       ),
               ],
             ),

@@ -1373,10 +1373,6 @@ class AxisFloatingNavRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final pillTop = selectedIndex * (_itemHeight + _itemGap);
-    final totalListHeight =
-        destinations.length * _itemHeight +
-        (destinations.length - 1) * _itemGap;
 
     return Container(
       width: _railWidth,
@@ -1394,113 +1390,137 @@ class AxisFloatingNavRail extends StatelessWidget {
           filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
           child: Container(
             color: cs.surfaceContainerLow.withValues(alpha: 0.78),
-            padding: const EdgeInsets.symmetric(
-              horizontal: _innerPad,
-              vertical: 14,
-            ),
-            child: Column(
-        children: [
-          AnimatedContainer(
-            duration: MdMotion.defaultEffectsDuration,
-            curve: MdMotion.expressiveDefaultEffects,
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: isConnected
-                  ? cs.primaryContainer
-                  : cs.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              Icons.shield_rounded,
-              size: 24,
-              color: isConnected ? cs.primary : cs.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            height: totalListHeight,
-            child: Stack(
-              children: [
-                AnimatedPositioned(
-                  duration: MdMotion.fastSpatialDuration,
-                  curve: MdMotion.expressiveDefaultSpatial,
-                  top: pillTop,
-                  left: 0,
-                  right: 0,
-                  height: _itemHeight,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: cs.secondaryContainer,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final availH = constraints.maxHeight;
+                final showLogo = availH >= 355;
+                final itemHeight = availH < 290 ? 48.0 : _itemHeight;
+                final itemGap = availH < 290 ? 4.0 : _itemGap;
+                final verticalPad = availH < 330 ? 8.0 : 14.0;
+                final pillTop = selectedIndex * (itemHeight + itemGap);
+                final totalListHeight =
+                    destinations.length * itemHeight +
+                    (destinations.length - 1) * itemGap;
+
+                return SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: _innerPad,
+                    vertical: verticalPad,
                   ),
-                ),
-                Column(
-                  children: [
-                    for (var i = 0; i < destinations.length; i++) ...[
-                      if (i > 0) const SizedBox(height: _itemGap),
-                      () {
-                        final dest = destinations[i];
-                        final selected = i == selectedIndex;
-                        final fg = selected
-                            ? cs.onSecondaryContainer
-                            : cs.onSurfaceVariant;
-                        return SizedBox(
-                          height: _itemHeight,
-                          width: double.infinity,
-                          child: Material(
-                            color: Colors.transparent,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (showLogo) ...[
+                        AnimatedContainer(
+                          duration: MdMotion.defaultEffectsDuration,
+                          curve: MdMotion.expressiveDefaultEffects,
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: isConnected
+                                ? cs.primaryContainer
+                                : cs.surfaceContainerHigh,
                             borderRadius: BorderRadius.circular(16),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: () => onDestinationSelected(i),
-                              borderRadius: BorderRadius.circular(16),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  _NavIconWithStatus(
-                                    icon: selected
-                                        ? dest.selectedIcon
-                                        : dest.icon,
-                                    color: fg,
-                                    selected: selected,
-                                    showStatusDot: dest.showStatusDot,
-                                    isConnected: isConnected,
-                                    isConnecting: isConnecting,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    dest.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: textTheme.labelSmall?.copyWith(
-                                      color: fg,
-                                      fontWeight: selected
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.shield_rounded,
+                            size: 24,
+                            color: isConnected
+                                ? cs.primary
+                                : cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      SizedBox(
+                        height: totalListHeight,
+                        child: Stack(
+                          children: [
+                            AnimatedPositioned(
+                              duration: MdMotion.fastSpatialDuration,
+                              curve: MdMotion.expressiveDefaultSpatial,
+                              top: pillTop,
+                              left: 0,
+                              right: 0,
+                              height: itemHeight,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: cs.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
                               ),
                             ),
-                          ),
-                        );
-                      }(),
+                            Column(
+                              children: [
+                                for (var i = 0; i < destinations.length; i++) ...[
+                                  if (i > 0) SizedBox(height: itemGap),
+                                  () {
+                                    final dest = destinations[i];
+                                    final selected = i == selectedIndex;
+                                    final fg = selected
+                                        ? cs.onSecondaryContainer
+                                        : cs.onSurfaceVariant;
+                                    return SizedBox(
+                                      height: itemHeight,
+                                      width: double.infinity,
+                                      child: Material(
+                                        color: Colors.transparent,
+                                        borderRadius: BorderRadius.circular(16),
+                                        clipBehavior: Clip.antiAlias,
+                                        child: InkWell(
+                                          onTap: () => onDestinationSelected(i),
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                          child: Column(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              _NavIconWithStatus(
+                                                icon: selected
+                                                    ? dest.selectedIcon
+                                                    : dest.icon,
+                                                color: fg,
+                                                selected: selected,
+                                                showStatusDot:
+                                                    dest.showStatusDot,
+                                                isConnected: isConnected,
+                                                isConnecting: isConnecting,
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                dest.label,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: textTheme.labelSmall
+                                                    ?.copyWith(
+                                                  color: fg,
+                                                  fontWeight: selected
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }(),
+                                ],
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
-                  ],
-                ),
-              ],
+                  ),
+                );
+              },
             ),
-          ),
-          const Spacer(),
-            ],
           ),
         ),
       ),
-    ),
-  );
+    );
   }
 }
 
