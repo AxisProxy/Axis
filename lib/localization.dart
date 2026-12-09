@@ -25,6 +25,7 @@ class AxisStrings {
   final String deleteSubscription, subscriptionDeleted, subscriptionDeleteFailed;
   final String noServersHint;
   final String splitTunneling, splitTunnelOff, splitTunnelBypass, splitTunnelOnly, splitTunnelDesc, splitTunnelSelectApps, splitTunnelSelectProcesses, splitTunnelShowSystem, splitTunnelAddProcessHint, splitTunnelSearchHint, splitTunnelRestartHint;
+  final String liveMonitor, liveMonitorDesc, connectionsTab, logsTab, closeAllConnections, connectionsClosed, monitorOfflineHint, pauseStream, resumeStream, noConnectionsYet, noLogsYet;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -64,6 +65,7 @@ class AxisStrings {
     required this.deleteSubscription, required this.subscriptionDeleted, required this.subscriptionDeleteFailed,
     required this.noServersHint,
     required this.splitTunneling, required this.splitTunnelOff, required this.splitTunnelBypass, required this.splitTunnelOnly, required this.splitTunnelDesc, required this.splitTunnelSelectApps, required this.splitTunnelSelectProcesses, required this.splitTunnelShowSystem, required this.splitTunnelAddProcessHint, required this.splitTunnelSearchHint, required this.splitTunnelRestartHint,
+    required this.liveMonitor, required this.liveMonitorDesc, required this.connectionsTab, required this.logsTab, required this.closeAllConnections, required this.connectionsClosed, required this.monitorOfflineHint, required this.pauseStream, required this.resumeStream, required this.noConnectionsYet, required this.noLogsYet,
   });
 
   static AxisStrings en = AxisStrings(
@@ -121,6 +123,17 @@ class AxisStrings {
     splitTunnelAddProcessHint: 'Process name (e.g. steam.exe)',
     splitTunnelSearchHint: 'Search...',
     splitTunnelRestartHint: 'Reconnect to apply changes',
+    liveMonitor: 'Connections & Logs',
+    liveMonitorDesc: 'Live traffic routes, domains and core logs',
+    connectionsTab: 'Connections',
+    logsTab: 'Logs',
+    closeAllConnections: 'Close all',
+    connectionsClosed: 'All connections closed',
+    monitorOfflineHint: 'Connect first to monitor live connections and logs',
+    pauseStream: 'Pause',
+    resumeStream: 'Resume',
+    noConnectionsYet: 'No active connections',
+    noLogsYet: 'No logs yet',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -179,6 +192,17 @@ class AxisStrings {
     splitTunnelAddProcessHint: 'Имя процесса (напр. steam.exe)',
     splitTunnelSearchHint: 'Поиск...',
     splitTunnelRestartHint: 'Переподключитесь для применения изменений',
+    liveMonitor: 'Соединения и логи',
+    liveMonitorDesc: 'Домены, маршруты трафика и логи ядра в реальном времени',
+    connectionsTab: 'Соединения',
+    logsTab: 'Логи',
+    closeAllConnections: 'Закрыть все',
+    connectionsClosed: 'Все соединения закрыты',
+    monitorOfflineHint: 'Подключитесь, чтобы видеть живые соединения и логи',
+    pauseStream: 'Пауза',
+    resumeStream: 'Продолжить',
+    noConnectionsYet: 'Нет активных соединений',
+    noLogsYet: 'Логов пока нет',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -236,6 +260,17 @@ class AxisStrings {
     splitTunnelAddProcessHint: '进程名（如 steam.exe）',
     splitTunnelSearchHint: '搜索...',
     splitTunnelRestartHint: '重新连接以应用更改',
+    liveMonitor: '连接与日志',
+    liveMonitorDesc: '实时流量路由、域名与核心日志',
+    connectionsTab: '连接',
+    logsTab: '日志',
+    closeAllConnections: '全部关闭',
+    connectionsClosed: '已关闭所有连接',
+    monitorOfflineHint: '请先连接以查看实时连接和日志',
+    pauseStream: '暂停',
+    resumeStream: '继续',
+    noConnectionsYet: '暂无活动连接',
+    noLogsYet: '暂无日志',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {

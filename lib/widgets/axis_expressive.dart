@@ -1607,12 +1607,7 @@ class _AxisFloatingNavBarState extends State<AxisFloatingNavBar> {
         height: 64,
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         decoration: BoxDecoration(
-          color: cs.surfaceContainerLow.withValues(alpha: 0.96),
           borderRadius: BorderRadius.circular(28),
-          border: Border.all(
-            color: cs.outlineVariant.withValues(alpha: 0.45),
-            width: 1,
-          ),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.14),
@@ -1622,10 +1617,20 @@ class _AxisFloatingNavBarState extends State<AxisFloatingNavBar> {
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(27),
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: LayoutBuilder(
+          borderRadius: BorderRadius.circular(28),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            child: Container(
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerLow.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.42),
+                  width: 1,
+                ),
+              ),
+              padding: const EdgeInsets.all(6),
+              child: LayoutBuilder(
               builder: (context, constraints) {
                 final slotWidth =
                     constraints.maxWidth / widget.destinations.length;
@@ -1747,6 +1752,7 @@ class _AxisFloatingNavBarState extends State<AxisFloatingNavBar> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

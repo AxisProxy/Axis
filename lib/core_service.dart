@@ -116,6 +116,54 @@ class CoreSettings {
   });
 }
 
+class MihomoConnectionInfo {
+  final String id;
+  final String host;
+  final String port;
+  final String network;
+  final String process;
+  final List<String> chains;
+  final String rule;
+  final int upload;
+  final int download;
+
+  const MihomoConnectionInfo({
+    required this.id,
+    required this.host,
+    required this.port,
+    required this.network,
+    required this.process,
+    required this.chains,
+    required this.rule,
+    required this.upload,
+    required this.download,
+  });
+}
+
+class MihomoConnectionsSnapshot {
+  final int downloadTotal;
+  final int uploadTotal;
+  final List<MihomoConnectionInfo> connections;
+
+  const MihomoConnectionsSnapshot({
+    required this.downloadTotal,
+    required this.uploadTotal,
+    required this.connections,
+  });
+}
+
+class MihomoLogEntry {
+  final String level;
+  final String message;
+  final DateTime time;
+
+  const MihomoLogEntry({
+    required this.level,
+    required this.message,
+    required this.time,
+  });
+}
+
 class CoreService {
   static const String modeTun = 'TUN';
   static const String modeSysProxy = 'Системный прокси';
@@ -1944,6 +1992,107 @@ $items''';
     } catch (_) {
     } finally {
       client.close(force: true);
+    }
+  }
+
+  Stream<MihomoConnectionsSnapshot> connectionsStream() async* {
+    WebSocket? ws;
+    try {
+      ws = await WebSocket.connect('ws://127.0.0.1:9090/connections')
+          .timeout(const Duration(seconds: 3));
+      await for (final event in ws) {
+        if (event is! String) continue;
+        try {
+          final decoded = jsonDecode(event);
+          if (decoded is! Map<String, dynamic>) continue;
+          final downTotal = (decoded['downloadTotal'] as num?)?.toInt() ?? 0;
+          final upTotal = (decoded['uploadTotal'] as num?)?.toInt() ?? 0;
+          final rawConns = decoded['connections'];
+          final conns = <MihomoConnectionInfo>[];
+          if (rawConns is List) {
+            for (final item in rawConns) {
+              if (item is! Map) continue;
+              final meta = item['metadata'] is Map ? item['metadata'] as Map : const {};
+              final host = (meta['host'] ?? '').toString().trim();
+              final destIp = (meta['destinationIP'] ?? '').toString().trim();
+              final port = (meta['destinationPort'] ?? '').toString().trim();
+              final chainsRaw = item['chains'];
+              final chains = chainsRaw is List
+                  ? chainsRaw.map((e) => e.toString()).toList()
+                  : const <String>[];
+              final rule = (item['rule'] ?? '').toString().trim();
+              final payload = (item['rulePayload'] ?? '').toString().trim();
+              conns.add(MihomoConnectionInfo(
+                id: (item['id'] ?? '').toString(),
+                host: host.isNotEmpty ? host : destIp,
+                port: port,
+                network: (meta['network'] ?? '').toString().toUpperCase(),
+                process: (meta['process'] ?? '').toString().trim(),
+                chains: chains,
+                rule: payload.isNotEmpty ? '$rule($payload)' : rule,
+                upload: (item['upload'] as num?)?.toInt() ?? 0,
+                download: (item['download'] as num?)?.toInt() ?? 0,
+              ));
+            }
+          }
+          yield MihomoConnectionsSnapshot(
+            downloadTotal: downTotal,
+            uploadTotal: upTotal,
+            connections: conns,
+          );
+        } catch (_) {}
+      }
+    } catch (_) {
+    } finally {
+      await ws?.close();
+    }
+  }
+
+  Stream<MihomoLogEntry> logsStream({String level = 'info'}) async* {
+    WebSocket? ws;
+    try {
+      ws = await WebSocket.connect('ws://127.0.0.1:9090/logs?level=$level')
+          .timeout(const Duration(seconds: 3));
+      await for (final event in ws) {
+        if (event is! String) continue;
+        try {
+          final decoded = jsonDecode(event);
+          if (decoded is! Map<String, dynamic>) continue;
+          final msg = (decoded['payload'] ?? '').toString().trim();
+          if (msg.isEmpty) continue;
+          yield MihomoLogEntry(
+            level: (decoded['type'] ?? 'info').toString().toLowerCase(),
+            message: msg,
+            time: DateTime.now(),
+          );
+        } catch (_) {}
+      }
+    } catch (_) {
+    } finally {
+      await ws?.close();
+    }
+  }
+
+  Future<bool> closeAllConnections() async {
+    try {
+      final res = await http
+          .delete(Uri.parse('$_controllerBaseUrl/connections'))
+          .timeout(const Duration(seconds: 3));
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> closeConnection(String id) async {
+    if (id.isEmpty) return false;
+    try {
+      final res = await http
+          .delete(Uri.parse('$_controllerBaseUrl/connections/$id'))
+          .timeout(const Duration(seconds: 3));
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (_) {
+      return false;
     }
   }
 
