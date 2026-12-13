@@ -317,4 +317,73 @@ class WindowsAxisPlatform extends AxisPlatform {
       return const [];
     }
   }
+
+  Future<String?> _pickDialogPath(String dialogSetupPs) async {
+    final escapedExe = Platform.resolvedExecutable.replaceAll("'", "''");
+    final script =
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+        "Add-Type -AssemblyName System.Windows.Forms; "
+        "Add-Type -AssemblyName System.Drawing; "
+        "\$owner = New-Object System.Windows.Forms.Form; "
+        "\$owner.TopMost = \$true; \$owner.ShowInTaskbar = \$false; "
+        "try { \$owner.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon('$escapedExe') } catch {}; "
+        "$dialogSetupPs "
+        "if (\$dlg.ShowDialog(\$owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output \$dlg.FileName }; "
+        "\$owner.Dispose()";
+    final res = await Process.run('powershell', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-WindowStyle',
+      'Hidden',
+      '-STA',
+      '-Command',
+      script,
+    ], stdoutEncoding: utf8, stderrEncoding: utf8);
+    if (res.exitCode != 0) return null;
+    final path = res.stdout.toString().trim();
+    return path.isEmpty ? null : path;
+  }
+
+  @override
+  Future<bool> saveBackupFile({
+    required String suggestedName,
+    required String content,
+  }) async {
+    try {
+      final safeName = suggestedName.replaceAll(
+        RegExp(r'''[\\/:*?"<>|'\r\n]'''),
+        '_',
+      );
+      final path = await _pickDialogPath(
+        "\$dlg = New-Object System.Windows.Forms.SaveFileDialog; "
+        "\$dlg.Filter = 'Axis Backup (*.json)|*.json|All files (*.*)|*.*'; "
+        "\$dlg.DefaultExt = 'json'; \$dlg.AddExtension = \$true; "
+        "\$dlg.FileName = '$safeName';",
+      );
+      if (path == null) return false;
+      await File(path).writeAsString(content, flush: true);
+      return true;
+    } catch (e) {
+      debugPrint('saveBackupFile failed: $e');
+      return false;
+    }
+  }
+
+  @override
+  Future<String?> pickBackupFile() async {
+    try {
+      final path = await _pickDialogPath(
+        "\$dlg = New-Object System.Windows.Forms.OpenFileDialog; "
+        "\$dlg.Filter = 'Axis Backup (*.json)|*.json|All files (*.*)|*.*'; "
+        "\$dlg.CheckFileExists = \$true;",
+      );
+      if (path == null) return null;
+      final file = File(path);
+      if (!await file.exists()) return null;
+      return await file.readAsString();
+    } catch (e) {
+      debugPrint('pickBackupFile failed: $e');
+      return null;
+    }
+  }
 }

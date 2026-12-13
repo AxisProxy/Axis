@@ -82,6 +82,16 @@ abstract class AxisPlatform {
   /// Открывает сканер QR-кода и возвращает распознанную строку (или null).
   Future<String?> scanQrCode() async => null;
 
+  /// Сохраняет текстовый файл резервной копии через системный диалог.
+  Future<bool> saveBackupFile({
+    required String suggestedName,
+    required String content,
+  }) async =>
+      false;
+
+  /// Открывает системный диалог выбора файла резервной копии и возвращает содержимое.
+  Future<String?> pickBackupFile() async => null;
+
   /// Список установленных приложений (Android) или запущенных процессов (Windows).
   Future<List<SplitTunnelEntry>> listSplitTunnelEntries() async => const [];
 

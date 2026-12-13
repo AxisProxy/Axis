@@ -36,6 +36,8 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL = "axis/native"
         private const val VPN_REQUEST_CODE = 1001
         private const val INSTALL_PERMISSION_REQUEST_CODE = 1002
+        private const val BACKUP_EXPORT_REQUEST_CODE = 1003
+        private const val BACKUP_IMPORT_REQUEST_CODE = 1004
         private const val UPDATE_CHANNEL_ID = "axis_updates_channel"
         private const val UPDATE_NOTIFICATION_ID = 2
         private const val EXTRA_INSTALL_APK_PATH = "install_apk_path"
@@ -50,6 +52,9 @@ class MainActivity : FlutterActivity() {
     private var pendingSplitPackages: ArrayList<String> = arrayListOf()
     private var pendingInstallApkPath: String? = null
     private var pendingQrResult: MethodChannel.Result? = null
+    private var pendingBackupExportResult: MethodChannel.Result? = null
+    private var pendingBackupExportContent: String? = null
+    private var pendingBackupImportResult: MethodChannel.Result? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -157,6 +162,51 @@ class MainActivity : FlutterActivity() {
                             startService(intent)
                         }
                         result.success(true)
+                    }
+                    "saveBackupFile" -> {
+                        if (pendingBackupExportResult != null) {
+                            result.error("BUSY", "Backup export already in progress", null)
+                            return@setMethodCallHandler
+                        }
+                        val suggestedName = call.argument<String>("suggestedName") ?: "axis-backup.json"
+                        val content = call.argument<String>("content") ?: ""
+                        pendingBackupExportResult = result
+                        pendingBackupExportContent = content
+                        try {
+                            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "application/json"
+                                putExtra(Intent.EXTRA_TITLE, suggestedName)
+                            }
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(intent, BACKUP_EXPORT_REQUEST_CODE)
+                        } catch (_: Exception) {
+                            pendingBackupExportResult = null
+                            pendingBackupExportContent = null
+                            result.success(false)
+                        }
+                    }
+                    "pickBackupFile" -> {
+                        if (pendingBackupImportResult != null) {
+                            result.error("BUSY", "Backup import already in progress", null)
+                            return@setMethodCallHandler
+                        }
+                        pendingBackupImportResult = result
+                        try {
+                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "*/*"
+                                putExtra(
+                                    Intent.EXTRA_MIME_TYPES,
+                                    arrayOf("application/json", "text/plain", "application/octet-stream")
+                                )
+                            }
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(intent, BACKUP_IMPORT_REQUEST_CODE)
+                        } catch (_: Exception) {
+                            pendingBackupImportResult = null
+                            result.success(null)
+                        }
                     }
                     else -> result.notImplemented()
                 }
@@ -455,6 +505,53 @@ class MainActivity : FlutterActivity() {
             pendingInstallApkPath = null
             if (!apkPath.isNullOrBlank() && packageManager.canRequestPackageInstalls()) {
                 handleInstallApk(apkPath)
+            }
+        } else if (requestCode == BACKUP_EXPORT_REQUEST_CODE) {
+            val res = pendingBackupExportResult
+            val content = pendingBackupExportContent ?: ""
+            pendingBackupExportResult = null
+            pendingBackupExportContent = null
+            val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (uri != null) {
+                try {
+                    contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(content.toByteArray(Charsets.UTF_8))
+                    }
+                    res?.success(true)
+                } catch (_: Exception) {
+                    res?.success(false)
+                }
+            } else {
+                res?.success(false)
+            }
+        } else if (requestCode == BACKUP_IMPORT_REQUEST_CODE) {
+            val res = pendingBackupImportResult
+            pendingBackupImportResult = null
+            val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (uri != null) {
+                try {
+                    val bytes = contentResolver.openInputStream(uri)?.use { stream ->
+                        val maxBytes = 20 * 1024 * 1024
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val read = stream.read(buf)
+                            if (read <= 0) break
+                            total += read
+                            if (total > maxBytes) {
+                                throw IllegalStateException("Backup file too large")
+                            }
+                            out.write(buf, 0, read)
+                        }
+                        out.toByteArray()
+                    }
+                    res?.success(bytes?.toString(Charsets.UTF_8))
+                } catch (_: Exception) {
+                    res?.success(null)
+                }
+            } else {
+                res?.success(null)
             }
         }
     }

@@ -12,6 +12,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:country_flags/country_flags.dart';
 import 'localization.dart';
 import 'core_service.dart';
+import 'backup_service.dart';
 import 'app_paths.dart';
 import 'updater_service.dart';
 import 'platform/axis_platform.dart';
@@ -72,6 +73,7 @@ class _AxisAppState extends State<AxisApp> {
   List<String> _splitTunnelItems = [];
   String? _activeSubscriptionId;
   Map<String, String> _selectorSelections = {};
+  int _configReloadVersion = 0;
 
   @override
   void initState() {
@@ -137,6 +139,8 @@ class _AxisAppState extends State<AxisApp> {
               (k, v) => MapEntry(k.toString(), v.toString()),
             );
           }
+          _showFirstRunWizard = false;
+          _configReloadVersion++;
         });
       } else {
         setState(() => _showFirstRunWizard = true);
@@ -278,6 +282,7 @@ class _AxisAppState extends State<AxisApp> {
           'splitTunnelItems': _splitTunnelItems,
           'activeSubscriptionId': _activeSubscriptionId,
           'selectorSelections': _selectorSelections,
+          'configVersion': _configReloadVersion,
         },
         onConfigChange: (newConfig) {
           setState(() {
@@ -332,6 +337,7 @@ class _AxisAppState extends State<AxisApp> {
           setState(() => _seedColor = c);
           _saveFullConfig();
         },
+        onReloadConfig: _loadFullConfig,
       ),
     );
   }
@@ -446,12 +452,14 @@ class MainNavigation extends StatefulWidget {
   final Map<String, dynamic> config;
   final Function(Map<String, dynamic>) onConfigChange;
   final Function(Color) onColorChange;
+  final Future<void> Function() onReloadConfig;
 
   const MainNavigation({
     super.key,
     required this.config,
     required this.onConfigChange,
     required this.onColorChange,
+    required this.onReloadConfig,
   });
 
   @override
@@ -533,21 +541,31 @@ class _MainNavigationState extends State<MainNavigation>
     if (oldHours != newHours) {
       _startAutoUpdateTask();
     }
+    if (oldWidget.config['configVersion'] != widget.config['configVersion']) {
+      _syncFromWidgetConfig();
+      _startAutoUpdateTask();
+      _reloadServersData();
+      if (_platform.supportsSystemTray) {
+        unawaited(_updateTrayMenu());
+      }
+    }
   }
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _coreService.onUnexpectedStop = _handleUnexpectedDisconnect;
+  void _syncFromWidgetConfig() {
     _coreService.currentMode = _platform.supportsProxyModes
         ? (widget.config['proxyMode'] ?? CoreService.modeTun)
         : CoreService.modeProxy;
     _selectedServer = widget.config['selectedServer'];
     _pingMode = widget.config['pingMode'] ?? 'tcp';
     _subscriptionName = widget.config['subscriptionName'] ?? '';
-    _dnsPrimaryController.text = widget.config['dnsPrimary'] ?? '1.1.1.1';
-    _dnsSecondaryController.text = widget.config['dnsSecondary'] ?? '8.8.8.8';
+    final nextPrimary = widget.config['dnsPrimary'] ?? '1.1.1.1';
+    if (_dnsPrimaryController.text != nextPrimary) {
+      _dnsPrimaryController.text = nextPrimary;
+    }
+    final nextSecondary = widget.config['dnsSecondary'] ?? '8.8.8.8';
+    if (_dnsSecondaryController.text != nextSecondary) {
+      _dnsSecondaryController.text = nextSecondary;
+    }
     _coreService.applySettings(
       CoreSettings(
         tunEnabled: widget.config['tunEnabled'] ?? false,
@@ -570,6 +588,14 @@ class _MainNavigationState extends State<MainNavigation>
         rawSelections.map((k, v) => MapEntry(k.toString(), v.toString())),
       );
     }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _coreService.onUnexpectedStop = _handleUnexpectedDisconnect;
+    _syncFromWidgetConfig();
     _reloadServersData();
     _startAutoUpdateTask();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1598,6 +1624,77 @@ class _MainNavigationState extends State<MainNavigation>
         context,
       ).showSnackBar(SnackBar(content: Text(s.subscriptionDeleteFailed)));
     }
+  }
+
+  Future<void> _handleExportBackup() async {
+    final json = await BackupService.buildBackupJson();
+    final saved = await _platform.saveBackupFile(
+      suggestedName: BackupService.suggestedFileName(),
+      content: json,
+    );
+    if (!mounted) return;
+    if (saved) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(s.backupExported)));
+    }
+  }
+
+  Future<void> _handleImportBackup() async {
+    final raw = await _platform.pickBackupFile();
+    if (raw == null || !mounted) return;
+    final preview = BackupService.parseBackup(raw);
+    if (preview == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(s.backupInvalid)));
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.backupImportConfirmTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(s.backupImportConfirmBody),
+            const SizedBox(height: 12),
+            Text('${s.backupSubsCount}: ${preview.subscriptionsCount}'),
+            Text('${s.backupCustomCount}: ${preview.customServersCount}'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(s.backupImportAction),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    if (_isConnected) {
+      await _handleConnect();
+    }
+    await BackupService.applyBackup(
+      preview,
+      supportsProxyModes: _platform.supportsProxyModes,
+    );
+    await widget.onReloadConfig();
+    if (!mounted) return;
+    _syncFromWidgetConfig();
+    _startAutoUpdateTask();
+    setState(() => _reloadServersData());
+    if (_platform.supportsSystemTray) {
+      unawaited(_updateTrayMenu());
+    }
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(s.backupImported)));
   }
 
   Future<void> _refreshPublicIp({
@@ -4639,6 +4736,41 @@ function main(config, profileName) {
                   });
                 },
               ),
+            ),
+          ],
+        ),
+      ),
+    ),
+    const SizedBox(height: 28),
+    _sectionHeader(s.backupTitle, cs),
+    Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              s.backupDesc,
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: _handleExportBackup,
+                  icon: const Icon(Icons.upload_file_rounded, size: 18),
+                  label: Text(s.backupExport),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _handleImportBackup,
+                  icon: const Icon(Icons.download_rounded, size: 18),
+                  label: Text(s.backupImport),
+                ),
+              ],
             ),
           ],
         ),

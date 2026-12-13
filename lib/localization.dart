@@ -28,6 +28,7 @@ class AxisStrings {
   final String liveMonitor, liveMonitorDesc, connectionsTab, logsTab, closeAllConnections, connectionsClosed, monitorOfflineHint, pauseStream, resumeStream, noConnectionsYet, noLogsYet;
   final String updateMinimize, updateInstallPermissionHint, updateNotifDownloading, updateNotifReadyTitle, updateNotifReadyBody;
   final String subAutoUpdate, subAutoUpdateOff, subHoursShort, subUpdatedPrefix, subUpdatedJustNow;
+  final String backupTitle, backupDesc, backupExport, backupImport, backupExported, backupExportFailed, backupImportConfirmTitle, backupImportConfirmBody, backupImportAction, backupImported, backupInvalid, backupSubsCount, backupCustomCount;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -70,6 +71,7 @@ class AxisStrings {
     required this.liveMonitor, required this.liveMonitorDesc, required this.connectionsTab, required this.logsTab, required this.closeAllConnections, required this.connectionsClosed, required this.monitorOfflineHint, required this.pauseStream, required this.resumeStream, required this.noConnectionsYet, required this.noLogsYet,
     required this.updateMinimize, required this.updateInstallPermissionHint, required this.updateNotifDownloading, required this.updateNotifReadyTitle, required this.updateNotifReadyBody,
     required this.subAutoUpdate, required this.subAutoUpdateOff, required this.subHoursShort, required this.subUpdatedPrefix, required this.subUpdatedJustNow,
+    required this.backupTitle, required this.backupDesc, required this.backupExport, required this.backupImport, required this.backupExported, required this.backupExportFailed, required this.backupImportConfirmTitle, required this.backupImportConfirmBody, required this.backupImportAction, required this.backupImported, required this.backupInvalid, required this.backupSubsCount, required this.backupCustomCount,
   });
 
   static AxisStrings en = AxisStrings(
@@ -148,6 +150,19 @@ class AxisStrings {
     subHoursShort: 'h',
     subUpdatedPrefix: 'Updated',
     subUpdatedJustNow: 'just now',
+    backupTitle: 'Backup & Transfer',
+    backupDesc: 'Export or import all subscriptions, QuickJS scripts, custom servers, routing rules, and settings as a single JSON file.',
+    backupExport: 'Export',
+    backupImport: 'Import',
+    backupExported: 'Backup saved successfully',
+    backupExportFailed: 'Failed to save backup',
+    backupImportConfirmTitle: 'Restore backup?',
+    backupImportConfirmBody: 'Current subscriptions, servers, and settings will be replaced.',
+    backupImportAction: 'Restore',
+    backupImported: 'Backup restored',
+    backupInvalid: 'Invalid or unsupported backup file',
+    backupSubsCount: 'Subscriptions',
+    backupCustomCount: 'Custom servers',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -227,6 +242,19 @@ class AxisStrings {
     subHoursShort: 'ч',
     subUpdatedPrefix: 'Обновлено',
     subUpdatedJustNow: 'только что',
+    backupTitle: 'Резервная копия и перенос',
+    backupDesc: 'Экспорт и импорт всех подписок, скриптов QuickJS, серверов, правил маршрутизации и настроек в один JSON-файл.',
+    backupExport: 'Экспорт',
+    backupImport: 'Импорт',
+    backupExported: 'Резервная копия сохранена',
+    backupExportFailed: 'Не удалось сохранить копию',
+    backupImportConfirmTitle: 'Восстановить копию?',
+    backupImportConfirmBody: 'Текущие подписки, серверы и настройки будут заменены.',
+    backupImportAction: 'Восстановить',
+    backupImported: 'Настройки и профили восстановлены',
+    backupInvalid: 'Неверный или неподдерживаемый файл копии',
+    backupSubsCount: 'Подписок',
+    backupCustomCount: 'Своих серверов',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -305,6 +333,19 @@ class AxisStrings {
     subHoursShort: '小时',
     subUpdatedPrefix: '更新于',
     subUpdatedJustNow: '刚刚',
+    backupTitle: '备份与迁移',
+    backupDesc: '将所有订阅、QuickJS 脚本、自建节点、分流规则与设置导出或导入为单个 JSON 文件。',
+    backupExport: '导出',
+    backupImport: '导入',
+    backupExported: '备份已保存',
+    backupExportFailed: '保存备份失败',
+    backupImportConfirmTitle: '恢复备份？',
+    backupImportConfirmBody: '当前订阅、节点与设置将被替换。',
+    backupImportAction: '恢复',
+    backupImported: '备份已恢复',
+    backupInvalid: '无效或不支持的备份文件',
+    backupSubsCount: '订阅数',
+    backupCustomCount: '自建节点',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {

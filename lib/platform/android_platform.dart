@@ -212,5 +212,33 @@ class AndroidAxisPlatform extends AxisPlatform {
   }
 
   @override
+  Future<bool> saveBackupFile({
+    required String suggestedName,
+    required String content,
+  }) async {
+    try {
+      return await _nativeChannel.invokeMethod<bool>('saveBackupFile', {
+            'suggestedName': suggestedName,
+            'content': content,
+          }) ??
+          false;
+    } catch (e) {
+      debugPrint('saveBackupFile failed: $e');
+      return false;
+    }
+  }
+
+  @override
+  Future<String?> pickBackupFile() async {
+    try {
+      final raw = await _nativeChannel.invokeMethod<String>('pickBackupFile');
+      return (raw == null || raw.isEmpty) ? null : raw;
+    } catch (e) {
+      debugPrint('pickBackupFile failed: $e');
+      return null;
+    }
+  }
+
+  @override
   List<String> pingArgs(String host) => ['-c', '1', '-W', '2', host];
 }
