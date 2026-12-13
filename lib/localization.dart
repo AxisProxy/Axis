@@ -28,7 +28,7 @@ class AxisStrings {
   final String liveMonitor, liveMonitorDesc, connectionsTab, logsTab, closeAllConnections, connectionsClosed, monitorOfflineHint, pauseStream, resumeStream, noConnectionsYet, noLogsYet;
   final String updateMinimize, updateInstallPermissionHint, updateNotifDownloading, updateNotifReadyTitle, updateNotifReadyBody;
   final String subAutoUpdate, subAutoUpdateOff, subHoursShort, subUpdatedPrefix, subUpdatedJustNow;
-  final String backupTitle, backupDesc, backupExport, backupImport, backupExported, backupExportFailed, backupImportConfirmTitle, backupImportConfirmBody, backupImportAction, backupImported, backupInvalid, backupSubsCount, backupCustomCount;
+  final String backupTitle, backupDesc, backupExport, backupImport, backupExported, backupExportFailed, backupImportConfirmTitle, backupImportConfirmBody, backupImportAction, backupImported, backupInvalid, backupSubsCount, backupCustomCount, wizardImportBackup;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -71,7 +71,7 @@ class AxisStrings {
     required this.liveMonitor, required this.liveMonitorDesc, required this.connectionsTab, required this.logsTab, required this.closeAllConnections, required this.connectionsClosed, required this.monitorOfflineHint, required this.pauseStream, required this.resumeStream, required this.noConnectionsYet, required this.noLogsYet,
     required this.updateMinimize, required this.updateInstallPermissionHint, required this.updateNotifDownloading, required this.updateNotifReadyTitle, required this.updateNotifReadyBody,
     required this.subAutoUpdate, required this.subAutoUpdateOff, required this.subHoursShort, required this.subUpdatedPrefix, required this.subUpdatedJustNow,
-    required this.backupTitle, required this.backupDesc, required this.backupExport, required this.backupImport, required this.backupExported, required this.backupExportFailed, required this.backupImportConfirmTitle, required this.backupImportConfirmBody, required this.backupImportAction, required this.backupImported, required this.backupInvalid, required this.backupSubsCount, required this.backupCustomCount,
+    required this.backupTitle, required this.backupDesc, required this.backupExport, required this.backupImport, required this.backupExported, required this.backupExportFailed, required this.backupImportConfirmTitle, required this.backupImportConfirmBody, required this.backupImportAction, required this.backupImported, required this.backupInvalid, required this.backupSubsCount, required this.backupCustomCount, required this.wizardImportBackup,
   });
 
   static AxisStrings en = AxisStrings(
@@ -163,6 +163,7 @@ class AxisStrings {
     backupInvalid: 'Invalid or unsupported backup file',
     backupSubsCount: 'Subscriptions',
     backupCustomCount: 'Custom servers',
+    wizardImportBackup: 'Restore backup',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -255,6 +256,7 @@ class AxisStrings {
     backupInvalid: 'Неверный или неподдерживаемый файл копии',
     backupSubsCount: 'Подписок',
     backupCustomCount: 'Своих серверов',
+    wizardImportBackup: 'Импорт копии',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -346,6 +348,7 @@ class AxisStrings {
     backupInvalid: '无效或不支持的备份文件',
     backupSubsCount: '订阅数',
     backupCustomCount: '自建节点',
+    wizardImportBackup: '导入备份',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {

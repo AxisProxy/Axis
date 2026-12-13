@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../backup_service.dart';
 import '../core_service.dart';
 import '../localization.dart';
 import '../platform/axis_platform.dart';
@@ -1933,6 +1934,7 @@ class AxisFirstRunWizard extends StatefulWidget {
   final Future<SubscriptionUpdateResult> Function(String url, String? name)
       onImportSubscription;
   final Future<void> Function(SubscriptionUpdateResult? imported) onFinish;
+  final Future<void> Function()? onBackupRestored;
 
   const AxisFirstRunWizard({
     super.key,
@@ -1946,6 +1948,7 @@ class AxisFirstRunWizard extends StatefulWidget {
     required this.onAccentChanged,
     required this.onImportSubscription,
     required this.onFinish,
+    this.onBackupRestored,
   });
 
   @override
@@ -2014,6 +2017,27 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
       _urlController.text = scanned;
       _errorText = null;
     });
+  }
+
+  Future<void> _handleRestoreBackup(AxisStrings s) async {
+    if (_isBusy || widget.onBackupRestored == null) return;
+    final raw = await AxisPlatform.instance.pickBackupFile();
+    if (raw == null || !mounted) return;
+    final preview = BackupService.parseBackup(raw);
+    if (preview == null) {
+      setState(() => _errorText = s.backupInvalid);
+      return;
+    }
+    setState(() {
+      _isBusy = true;
+      _errorText = null;
+    });
+    await BackupService.applyBackup(
+      preview,
+      supportsProxyModes: AxisPlatform.instance.supportsProxyModes,
+    );
+    if (!mounted) return;
+    await widget.onBackupRestored!();
   }
 
   Future<void> _handleImportAndFinish(AxisStrings s) async {
@@ -2178,6 +2202,12 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
               onPressed: _isBusy ? null : () => _goToStep(_step - 1),
               icon: const Icon(Icons.arrow_back_rounded),
               label: Text(s.back),
+            )
+          else if (widget.onBackupRestored != null)
+            TextButton.icon(
+              onPressed: _isBusy ? null : () => _handleRestoreBackup(s),
+              icon: const Icon(Icons.download_rounded),
+              label: Text(s.wizardImportBackup),
             )
           else
             const SizedBox.shrink(),
@@ -2463,6 +2493,13 @@ class _AxisFirstRunWizardState extends State<AxisFirstRunWizard> {
                   ),
                 );
               }(),
+            ],
+            if (_errorText != null) ...[
+              const SizedBox(height: MdSpacing.sm),
+              Text(
+                _errorText!,
+                style: textTheme.bodySmall?.copyWith(color: cs.error),
+              ),
             ],
           ],
         );

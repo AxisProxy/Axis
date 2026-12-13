@@ -249,6 +249,7 @@ class _AxisAppState extends State<AxisApp> {
             if (!mounted) return;
             setState(() => _showFirstRunWizard = false);
           },
+          onBackupRestored: _loadFullConfig,
         ),
       );
     }
