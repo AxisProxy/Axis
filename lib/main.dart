@@ -58,6 +58,7 @@ class _AxisAppState extends State<AxisApp> {
   bool _autoConnect = false;
   bool _startMinimized = false;
   bool _autoCheckUpdates = true;
+  int _subAutoUpdateHours = 12;
   String _themeMode = 'system';
 
   bool _blurIpEnabled = true;
@@ -119,6 +120,8 @@ class _AxisAppState extends State<AxisApp> {
           _autoConnect = data['autoConnect'] ?? false;
           _startMinimized = data['startMinimized'] ?? false;
           _autoCheckUpdates = data['autoCheckUpdates'] ?? true;
+          _subAutoUpdateHours =
+              (data['subAutoUpdateHours'] as num?)?.toInt() ?? 12;
           _themeMode = data['themeMode'] ?? 'system';
           _useSystemAccent =
               _systemAccentColor != null && (data['useSystemAccent'] ?? false);
@@ -163,6 +166,7 @@ class _AxisAppState extends State<AxisApp> {
         'autoConnect': _autoConnect,
         'startMinimized': _startMinimized,
         'autoCheckUpdates': _autoCheckUpdates,
+        'subAutoUpdateHours': _subAutoUpdateHours,
         'themeMode': _themeMode,
         'useSystemAccent': _useSystemAccent,
         'blurIpEnabled': _blurIpEnabled,
@@ -263,6 +267,7 @@ class _AxisAppState extends State<AxisApp> {
           'autoConnect': _autoConnect,
           'startMinimized': _startMinimized,
           'autoCheckUpdates': _autoCheckUpdates,
+          'subAutoUpdateHours': _subAutoUpdateHours,
           'themeMode': _themeMode,
           'useSystemAccent': _useSystemAccent,
           'hasSystemAccent': _systemAccentColor != null,
@@ -293,6 +298,9 @@ class _AxisAppState extends State<AxisApp> {
             _startMinimized = newConfig['startMinimized'] ?? _startMinimized;
             _autoCheckUpdates =
                 newConfig['autoCheckUpdates'] ?? _autoCheckUpdates;
+            _subAutoUpdateHours =
+                (newConfig['subAutoUpdateHours'] as num?)?.toInt() ??
+                _subAutoUpdateHours;
             _themeMode = newConfig['themeMode'] ?? _themeMode;
             if (newConfig.containsKey('useSystemAccent')) {
               _useSystemAccent =
@@ -520,6 +528,11 @@ class _MainNavigationState extends State<MainNavigation>
     if (oldLang != _currentLang && _platform.supportsSystemTray) {
       unawaited(_updateTrayMenu());
     }
+    final oldHours = (oldWidget.config['subAutoUpdateHours'] as num?)?.toInt() ?? 12;
+    final newHours = (widget.config['subAutoUpdateHours'] as num?)?.toInt() ?? 12;
+    if (oldHours != newHours) {
+      _startAutoUpdateTask();
+    }
   }
 
   @override
@@ -569,6 +582,7 @@ class _MainNavigationState extends State<MainNavigation>
     WidgetsBinding.instance.removeObserver(this);
     _coreService.onUnexpectedStop = null;
     _updateTimer?.cancel();
+    _startupSubUpdateTimer?.cancel();
     _uptimeTimer?.cancel();
     _trafficSub?.cancel();
     _uptimeNotifier.dispose();
@@ -843,6 +857,7 @@ class _MainNavigationState extends State<MainNavigation>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && !_isConnecting) {
       unawaited(_syncVpnStateOnResume());
+      unawaited(_runDueSubscriptionUpdates());
     }
   }
 
@@ -977,24 +992,62 @@ class _MainNavigationState extends State<MainNavigation>
     }
   }
 
-  // Missing methods from original code
+  Timer? _startupSubUpdateTimer;
+
   void _startAutoUpdateTask() {
-    _updateTimer = Timer.periodic(const Duration(hours: 12), (timer) async {
-      if (_autoUpdateRunning) return;
-      _autoUpdateRunning = true;
-      try {
-        final groups = await _coreService.getSubscriptionGroups();
-        for (final group in groups) {
-          try {
-            await _coreService.refreshSubscription(group.id);
-          } catch (e) {
-            debugPrint('Auto-update failed for ${group.name}: $e');
-          }
-        }
-      } finally {
-        _autoUpdateRunning = false;
-      }
+    _updateTimer?.cancel();
+    _updateTimer = null;
+    _startupSubUpdateTimer?.cancel();
+    _startupSubUpdateTimer = null;
+    final intervalHours =
+        (widget.config['subAutoUpdateHours'] as num?)?.toInt() ?? 12;
+    if (intervalHours <= 0) return;
+
+    _startupSubUpdateTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) unawaited(_runDueSubscriptionUpdates());
     });
+    _updateTimer = Timer.periodic(const Duration(minutes: 15), (_) {
+      if (mounted) unawaited(_runDueSubscriptionUpdates());
+    });
+  }
+
+  Future<void> _runDueSubscriptionUpdates() async {
+    final intervalHours =
+        (widget.config['subAutoUpdateHours'] as num?)?.toInt() ?? 12;
+    if (intervalHours <= 0 || _autoUpdateRunning) return;
+    _autoUpdateRunning = true;
+    var updatedAny = false;
+    try {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final thresholdMs = intervalHours * Duration.millisecondsPerHour;
+      final groups = await _coreService.getSubscriptionGroups();
+      for (final group in groups) {
+        if (!group.url.startsWith('http')) continue;
+        final lastMs = group.lastUpdatedAt;
+        if (lastMs != null && (nowMs - lastMs) < thresholdMs) continue;
+        try {
+          final res = await _coreService.refreshSubscription(group.id);
+          if (res.success) updatedAny = true;
+        } catch (e) {
+          debugPrint('Auto-update failed for ${group.name}: $e');
+        }
+      }
+    } finally {
+      _autoUpdateRunning = false;
+    }
+    if (updatedAny && mounted) {
+      setState(() => _reloadServersData());
+    }
+  }
+
+  String _formatLastUpdated(int epochMs) {
+    final diff = DateTime.now().difference(
+      DateTime.fromMillisecondsSinceEpoch(epochMs),
+    );
+    if (diff.inMinutes < 1) return '${s.subUpdatedPrefix} ${s.subUpdatedJustNow}';
+    if (diff.inHours < 1) return '${s.subUpdatedPrefix} ${diff.inMinutes}m';
+    if (diff.inDays < 1) return '${s.subUpdatedPrefix} ${diff.inHours}${s.subHoursShort}';
+    return '${s.subUpdatedPrefix} ${diff.inDays}d';
   }
 
   Future<void> _restoreSelectedServer() async {
@@ -3152,7 +3205,9 @@ class _MainNavigationState extends State<MainNavigation>
                               ),
                             ),
                             subtitle: Text(
-                              '${group.servers.length} ${s.proxiesCount}',
+                              group.lastUpdatedAt != null
+                                  ? '${group.servers.length} ${s.proxiesCount} · ${_formatLastUpdated(group.lastUpdatedAt!)}'
+                                  : '${group.servers.length} ${s.proxiesCount}',
                             ),
                             onTap: isActive ? null : () => _selectActiveProfile(group),
                             trailing: Row(
@@ -4554,6 +4609,37 @@ function main(config, profileName) {
                     _emitConfigChange({...widget.config, 'autoCheckUpdates': v}),
               ),
             ],
+            const Divider(height: 1),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.sync_rounded),
+              title: Text(
+                s.subAutoUpdate,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              trailing: DropdownButton<int>(
+                value: const [0, 6, 12, 24].contains(
+                  (widget.config['subAutoUpdateHours'] as num?)?.toInt() ?? 12,
+                )
+                    ? ((widget.config['subAutoUpdateHours'] as num?)?.toInt() ?? 12)
+                    : 12,
+                underline: const SizedBox.shrink(),
+                borderRadius: BorderRadius.circular(14),
+                items: [
+                  DropdownMenuItem(value: 0, child: Text(s.subAutoUpdateOff)),
+                  DropdownMenuItem(value: 6, child: Text('6${s.subHoursShort}')),
+                  DropdownMenuItem(value: 12, child: Text('12${s.subHoursShort}')),
+                  DropdownMenuItem(value: 24, child: Text('24${s.subHoursShort}')),
+                ],
+                onChanged: (v) {
+                  if (v == null) return;
+                  _emitConfigChange({
+                    ...widget.config,
+                    'subAutoUpdateHours': v,
+                  });
+                },
+              ),
+            ),
           ],
         ),
       ),

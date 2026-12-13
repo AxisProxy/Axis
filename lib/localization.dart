@@ -27,6 +27,7 @@ class AxisStrings {
   final String splitTunneling, splitTunnelOff, splitTunnelBypass, splitTunnelOnly, splitTunnelDesc, splitTunnelSelectApps, splitTunnelSelectProcesses, splitTunnelShowSystem, splitTunnelAddProcessHint, splitTunnelSearchHint, splitTunnelRestartHint;
   final String liveMonitor, liveMonitorDesc, connectionsTab, logsTab, closeAllConnections, connectionsClosed, monitorOfflineHint, pauseStream, resumeStream, noConnectionsYet, noLogsYet;
   final String updateMinimize, updateInstallPermissionHint, updateNotifDownloading, updateNotifReadyTitle, updateNotifReadyBody;
+  final String subAutoUpdate, subAutoUpdateOff, subHoursShort, subUpdatedPrefix, subUpdatedJustNow;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -68,6 +69,7 @@ class AxisStrings {
     required this.splitTunneling, required this.splitTunnelOff, required this.splitTunnelBypass, required this.splitTunnelOnly, required this.splitTunnelDesc, required this.splitTunnelSelectApps, required this.splitTunnelSelectProcesses, required this.splitTunnelShowSystem, required this.splitTunnelAddProcessHint, required this.splitTunnelSearchHint, required this.splitTunnelRestartHint,
     required this.liveMonitor, required this.liveMonitorDesc, required this.connectionsTab, required this.logsTab, required this.closeAllConnections, required this.connectionsClosed, required this.monitorOfflineHint, required this.pauseStream, required this.resumeStream, required this.noConnectionsYet, required this.noLogsYet,
     required this.updateMinimize, required this.updateInstallPermissionHint, required this.updateNotifDownloading, required this.updateNotifReadyTitle, required this.updateNotifReadyBody,
+    required this.subAutoUpdate, required this.subAutoUpdateOff, required this.subHoursShort, required this.subUpdatedPrefix, required this.subUpdatedJustNow,
   });
 
   static AxisStrings en = AxisStrings(
@@ -141,6 +143,11 @@ class AxisStrings {
     updateNotifDownloading: 'Downloading Axis update',
     updateNotifReadyTitle: 'Axis update ready',
     updateNotifReadyBody: 'Tap to install',
+    subAutoUpdate: 'Auto-update subscriptions',
+    subAutoUpdateOff: 'Off',
+    subHoursShort: 'h',
+    subUpdatedPrefix: 'Updated',
+    subUpdatedJustNow: 'just now',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -215,6 +222,11 @@ class AxisStrings {
     updateNotifDownloading: 'Загрузка обновления Axis',
     updateNotifReadyTitle: 'Обновление Axis готово',
     updateNotifReadyBody: 'Нажмите, чтобы установить',
+    subAutoUpdate: 'Автообновление подписок',
+    subAutoUpdateOff: 'Выкл',
+    subHoursShort: 'ч',
+    subUpdatedPrefix: 'Обновлено',
+    subUpdatedJustNow: 'только что',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -288,6 +300,11 @@ class AxisStrings {
     updateNotifDownloading: '正在下载 Axis 更新',
     updateNotifReadyTitle: 'Axis 更新已就绪',
     updateNotifReadyBody: '点击安装',
+    subAutoUpdate: '自动更新订阅',
+    subAutoUpdateOff: '关闭',
+    subHoursShort: '小时',
+    subUpdatedPrefix: '更新于',
+    subUpdatedJustNow: '刚刚',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {

@@ -58,6 +58,7 @@ class SubscriptionGroup {
   final int? downloadBytes;
   final int? totalBytes;
   final int? expireTimestamp;
+  final int? lastUpdatedAt;
 
   const SubscriptionGroup({
     required this.id,
@@ -70,6 +71,7 @@ class SubscriptionGroup {
     this.downloadBytes,
     this.totalBytes,
     this.expireTimestamp,
+    this.lastUpdatedAt,
   });
 
   bool get hasActiveScript =>
@@ -1307,6 +1309,7 @@ $items''';
         downloadBytes: (sub['downloadBytes'] as num?)?.toInt(),
         totalBytes: (sub['totalBytes'] as num?)?.toInt(),
         expireTimestamp: (sub['expireTimestamp'] as num?)?.toInt(),
+        lastUpdatedAt: (sub['lastUpdatedAt'] as num?)?.toInt(),
       );
     }).toList();
   }
@@ -1355,6 +1358,7 @@ $items''';
         if (userInfo.containsKey('download')) 'downloadBytes': userInfo['download'],
         if (userInfo.containsKey('total')) 'totalBytes': userInfo['total'],
         if (userInfo.containsKey('expire')) 'expireTimestamp': userInfo['expire'],
+        'lastUpdatedAt': DateTime.now().millisecondsSinceEpoch,
       });
       if (_activeSubscriptionId == null || fetched.parsed.format == 'yaml') {
         _activeSubscriptionId = id;
@@ -1418,6 +1422,7 @@ $items''';
       if (userInfo.containsKey('download')) sub['downloadBytes'] = userInfo['download'];
       if (userInfo.containsKey('total')) sub['totalBytes'] = userInfo['total'];
       if (userInfo.containsKey('expire')) sub['expireTimestamp'] = userInfo['expire'];
+      sub['lastUpdatedAt'] = DateTime.now().millisecondsSinceEpoch;
       await _saveSubscriptions();
       await getServerEntries();
       return SubscriptionUpdateResult(
