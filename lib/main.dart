@@ -18,6 +18,7 @@ import 'updater_service.dart';
 import 'platform/axis_platform.dart';
 import 'theme/m3_theme.dart';
 import 'theme/m3_tokens.dart';
+import 'services/auto_failover_service.dart';
 import 'services/dns_presets.dart';
 import 'services/latency_history_service.dart';
 import 'services/link_import_service.dart';
@@ -579,6 +580,7 @@ class _MainNavigationState extends State<MainNavigation>
   bool _isPingingAll = false;
   bool _isPingingSingle = false;
   bool _isSelectingFastest = false;
+  bool _isAutoFailoverRunning = false;
   bool _isSyncingAllSubs = false;
   SubscriptionSortMode _subscriptionSortMode = SubscriptionSortMode.updated;
   final TextEditingController _profileSearchController = TextEditingController();
@@ -1374,6 +1376,83 @@ class _MainNavigationState extends State<MainNavigation>
       _latencyTracker.record(target, ms);
       _isPingingSingle = false;
     });
+    if (_isConnected && (ms == null || ms <= 0)) {
+      unawaited(_tryAutoFailover(target));
+    }
+  }
+
+  Future<void> _tryAutoFailover(String failedServer) async {
+    if (_isAutoFailoverRunning ||
+        !mounted ||
+        !_isConnected ||
+        _selectedServer != failedServer) {
+      return;
+    }
+    _isAutoFailoverRunning = true;
+    try {
+      final selectors = await _coreService.getSelectors();
+      if (!mounted || !_isConnected || _selectedServer != failedServer) return;
+      final primaryGroup = selectors.cast<MihomoSelectorGroup?>().firstWhere(
+        (g) => g != null && g.isSelectable,
+        orElse: () => null,
+      );
+
+      final List<String> candidates;
+      if (primaryGroup != null) {
+        candidates = primaryGroup.all
+            .where(ServerSelectionService.isSelectableNode)
+            .toList();
+      } else {
+        final entries = await _coreService.getServerEntries();
+        if (!mounted || !_isConnected || _selectedServer != failedServer) return;
+        candidates = entries.map((e) => e.name).toList();
+      }
+
+      final sampleHistory = <String, List<int?>>{};
+      for (final name in candidates) {
+        final samples = _latencyTracker.samplesFor(name);
+        if (samples.isNotEmpty) {
+          sampleHistory[name] = samples;
+        } else if (_pingByServer[name] != null) {
+          sampleHistory[name] = [_pingByServer[name]];
+        }
+      }
+
+      final backup = AutoFailoverService.pickBackupServer(
+        currentServer: failedServer,
+        candidates: candidates,
+        sampleHistory: sampleHistory,
+      );
+      if (backup == null ||
+          !mounted ||
+          !_isConnected ||
+          _selectedServer != failedServer) {
+        return;
+      }
+
+      if (primaryGroup != null) {
+        await _selectInSelector(primaryGroup, backup);
+      } else {
+        final ok = await _coreService.selectServer(backup);
+        if (!mounted || !ok) return;
+        setState(() => _selectedServer = backup);
+        _emitConfigChange({...widget.config, 'selectedServer': backup});
+        if (_isConnected) {
+          unawaited(_coreService.updateActiveServer(backup));
+          unawaited(_updateTrayMenu());
+        }
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${s.fastestServerSelected}: ${_displayServerNameFromRaw(backup)}',
+          ),
+        ),
+      );
+    } finally {
+      _isAutoFailoverRunning = false;
+    }
   }
 
   Future<void> _selectFastestServer() async {
@@ -1418,6 +1497,7 @@ class _MainNavigationState extends State<MainNavigation>
         if (!mounted) return;
         setState(() {
           _pingByServer = {..._pingByServer, ...delays};
+          _latencyTracker.recordAll(delays);
         });
         best = ServerSelectionService.pickFastestServer(
           candidates,
