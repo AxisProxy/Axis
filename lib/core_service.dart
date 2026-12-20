@@ -2462,6 +2462,27 @@ $items''';
     }
   }
 
+  Future<bool> reloadCoreConfig() async {
+    final generated = await _generateMihomoConfig();
+    if (!generated) return false;
+    if (!isRunning) return true;
+    try {
+      final path = await _axisPath;
+      final configPath = p.join(path, 'config.yaml');
+      final res = await http
+          .put(
+            Uri.parse('$_controllerBaseUrl/configs?force=true'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'path': configPath}),
+          )
+          .timeout(const Duration(seconds: 5));
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (e) {
+      debugPrint('reloadCoreConfig failed: $e');
+      return false;
+    }
+  }
+
   Future<bool> flushFakeIpCache() async {
     if (!isRunning) return false;
     try {

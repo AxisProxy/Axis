@@ -37,6 +37,9 @@ class AxisStrings {
   final String dnsPresetsLabel, flushDnsCache, dnsCacheFlushed, dnsCacheFlushFailed;
   final String advancedNetwork, allowLanTitle, allowLanDesc, lanShareUrlCopied, lanNoIpFound;
   final String ipv6Title, ipv6Desc, mixedPortLabel, mixedPortInvalid, restartToApplyPort;
+  final String diagnosticsTitle, diagnosticsDesc, diagnosticsConnectivityTab, diagnosticsConfigTab;
+  final String diagnosticsRunCheck, diagnosticsReachable, diagnosticsAvg, diagnosticsViaProxy, diagnosticsDirect;
+  final String reloadCoreConfig, coreConfigReloaded, coreConfigReloadFailed, configCopied, configNotGeneratedYet;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -88,6 +91,9 @@ class AxisStrings {
     required this.dnsPresetsLabel, required this.flushDnsCache, required this.dnsCacheFlushed, required this.dnsCacheFlushFailed,
     required this.advancedNetwork, required this.allowLanTitle, required this.allowLanDesc, required this.lanShareUrlCopied, required this.lanNoIpFound,
     required this.ipv6Title, required this.ipv6Desc, required this.mixedPortLabel, required this.mixedPortInvalid, required this.restartToApplyPort,
+    required this.diagnosticsTitle, required this.diagnosticsDesc, required this.diagnosticsConnectivityTab, required this.diagnosticsConfigTab,
+    required this.diagnosticsRunCheck, required this.diagnosticsReachable, required this.diagnosticsAvg, required this.diagnosticsViaProxy, required this.diagnosticsDirect,
+    required this.reloadCoreConfig, required this.coreConfigReloaded, required this.coreConfigReloadFailed, required this.configCopied, required this.configNotGeneratedYet,
   });
 
   static AxisStrings en = AxisStrings(
@@ -220,6 +226,20 @@ class AxisStrings {
     mixedPortLabel: 'Mixed port (HTTP/SOCKS5)',
     mixedPortInvalid: 'Port must be between 1024 and 65535',
     restartToApplyPort: 'Reconnect to apply the new port',
+    diagnosticsTitle: 'Diagnostics',
+    diagnosticsDesc: 'Connectivity check, config.yaml viewer and core reload',
+    diagnosticsConnectivityTab: 'Connectivity',
+    diagnosticsConfigTab: 'config.yaml',
+    diagnosticsRunCheck: 'Run check',
+    diagnosticsReachable: 'reachable',
+    diagnosticsAvg: 'avg',
+    diagnosticsViaProxy: 'Via proxy',
+    diagnosticsDirect: 'Direct',
+    reloadCoreConfig: 'Reload config',
+    coreConfigReloaded: 'Core configuration reloaded',
+    coreConfigReloadFailed: 'Failed to reload core configuration',
+    configCopied: 'config.yaml copied',
+    configNotGeneratedYet: 'config.yaml has not been generated yet. Connect once to generate it.',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -353,6 +373,20 @@ class AxisStrings {
     mixedPortLabel: 'Порт mixed (HTTP/SOCKS5)',
     mixedPortInvalid: 'Порт должен быть от 1024 до 65535',
     restartToApplyPort: 'Переподключитесь для применения порта',
+    diagnosticsTitle: 'Диагностика',
+    diagnosticsDesc: 'Проверка доступности, просмотр config.yaml и перезагрузка ядра',
+    diagnosticsConnectivityTab: 'Доступность',
+    diagnosticsConfigTab: 'config.yaml',
+    diagnosticsRunCheck: 'Проверить',
+    diagnosticsReachable: 'доступно',
+    diagnosticsAvg: 'ср.',
+    diagnosticsViaProxy: 'Через прокси',
+    diagnosticsDirect: 'Напрямую',
+    reloadCoreConfig: 'Перезагрузить конфиг',
+    coreConfigReloaded: 'Конфигурация ядра перезагружена',
+    coreConfigReloadFailed: 'Не удалось перезагрузить конфиг',
+    configCopied: 'config.yaml скопирован',
+    configNotGeneratedYet: 'Файл config.yaml ещё не создан. Подключитесь один раз, чтобы сгенерировать его.',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -485,6 +519,20 @@ class AxisStrings {
     mixedPortLabel: '混合端口 (HTTP/SOCKS5)',
     mixedPortInvalid: '端口范围需在 1024–65535 之间',
     restartToApplyPort: '重新连接以应用新端口',
+    diagnosticsTitle: '网络诊断',
+    diagnosticsDesc: '连通性检测、config.yaml 查看器与核心热重载',
+    diagnosticsConnectivityTab: '连通性',
+    diagnosticsConfigTab: 'config.yaml',
+    diagnosticsRunCheck: '开始检测',
+    diagnosticsReachable: '可达',
+    diagnosticsAvg: '平均',
+    diagnosticsViaProxy: '通过代理',
+    diagnosticsDirect: '直连',
+    reloadCoreConfig: '重载配置',
+    coreConfigReloaded: '核心配置已重载',
+    coreConfigReloadFailed: '重载配置失败',
+    configCopied: '已复制 config.yaml',
+    configNotGeneratedYet: '尚未生成 config.yaml，请先连接一次。',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {

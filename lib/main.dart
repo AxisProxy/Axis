@@ -20,6 +20,7 @@ import 'theme/m3_theme.dart';
 import 'theme/m3_tokens.dart';
 import 'services/dns_presets.dart';
 import 'widgets/axis_expressive.dart';
+import 'widgets/diagnostics_dialog.dart';
 import 'widgets/routing_rules_dialog.dart';
 
 bool _cliStartMinimized = false;
@@ -4287,7 +4288,7 @@ function main(config, profileName) {
         _settingsSectionTile(
           cs: cs,
           index: 0,
-          total: 4,
+          total: 5,
           icon: Icons.public_rounded,
           badgeBg: cs.primaryContainer,
           badgeFg: cs.onPrimaryContainer,
@@ -4302,7 +4303,7 @@ function main(config, profileName) {
         _settingsSectionTile(
           cs: cs,
           index: 1,
-          total: 4,
+          total: 5,
           icon: Icons.tune_rounded,
           badgeBg: cs.secondaryContainer,
           badgeFg: cs.onSecondaryContainer,
@@ -4314,7 +4315,7 @@ function main(config, profileName) {
         _settingsSectionTile(
           cs: cs,
           index: 2,
-          total: 4,
+          total: 5,
           icon: Icons.palette_rounded,
           badgeBg: cs.tertiaryContainer,
           badgeFg: cs.onTertiaryContainer,
@@ -4329,13 +4330,24 @@ function main(config, profileName) {
         _settingsSectionTile(
           cs: cs,
           index: 3,
-          total: 4,
+          total: 5,
           icon: Icons.monitor_heart_rounded,
           badgeBg: cs.primaryContainer,
           badgeFg: cs.onPrimaryContainer,
           title: s.liveMonitor,
           subtitle: s.liveMonitorDesc,
           onTap: () => _showLiveMonitorDialog(),
+        ),
+        _settingsSectionTile(
+          cs: cs,
+          index: 4,
+          total: 5,
+          icon: Icons.troubleshoot_rounded,
+          badgeBg: cs.secondaryContainer,
+          badgeFg: cs.onSecondaryContainer,
+          title: s.diagnosticsTitle,
+          subtitle: s.diagnosticsDesc,
+          onTap: () => _showDiagnosticsDialog(),
         ),
         const SizedBox(height: 16),
         _sectionHeader(s.about, cs),
@@ -5751,6 +5763,18 @@ function main(config, profileName) {
           ctrl.selection = TextSelection.collapsed(offset: scanned.length);
         }
       },
+    );
+  }
+
+  Future<void> _showDiagnosticsDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => DiagnosticsDialog(
+        coreService: _coreService,
+        strings: s,
+        isConnected: _isConnected,
+        monoFontFamily: _monoFontFamily,
+      ),
     );
   }
 
