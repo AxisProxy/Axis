@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../localization.dart';
 import '../services/routing_rules_service.dart';
@@ -338,36 +339,87 @@ class _RoutingRulesDialogState extends State<RoutingRulesDialog> {
     final validationStrip = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        Row(
           children: [
-            Icon(
-              _validation.isValid
-                  ? Icons.check_circle_outline_rounded
-                  : Icons.warning_amber_rounded,
-              size: 16,
-              color: _validation.isValid ? cs.primary : cs.error,
-            ),
-            Text(
-              '${_validation.validRules.length} ${s.rulesValidSummary}',
-              style: textTheme.labelMedium?.copyWith(
-                color: cs.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
+            Expanded(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Icon(
+                    _validation.isValid
+                        ? Icons.check_circle_outline_rounded
+                        : Icons.warning_amber_rounded,
+                    size: 16,
+                    color: _validation.isValid ? cs.primary : cs.error,
+                  ),
+                  Text(
+                    '${_validation.validRules.length} ${s.rulesValidSummary}',
+                    style: textTheme.labelMedium?.copyWith(
+                      color: cs.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (!_validation.isValid)
+                    ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(
+                        '${_validation.issues.length} ${s.rulesIssuesSummary}',
+                        style: TextStyle(color: cs.onErrorContainer),
+                      ),
+                      backgroundColor: cs.errorContainer,
+                      side: BorderSide.none,
+                      onPressed: () =>
+                          setState(() => _showIssues = !_showIssues),
+                    ),
+                ],
               ),
             ),
-            if (!_validation.isValid)
-              ActionChip(
-                visualDensity: VisualDensity.compact,
-                label: Text(
-                  '${_validation.issues.length} ${s.rulesIssuesSummary}',
-                  style: TextStyle(color: cs.onErrorContainer),
-                ),
-                backgroundColor: cs.errorContainer,
-                side: BorderSide.none,
-                onPressed: () => setState(() => _showIssues = !_showIssues),
-              ),
+            IconButton(
+              tooltip: s.wizardPaste,
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              onPressed: () async {
+                final data = await Clipboard.getData(Clipboard.kTextPlain);
+                final text = data?.text ?? '';
+                if (text.trim().isEmpty) return;
+                _rulesController.text = text;
+                _rulesController.selection = TextSelection.collapsed(
+                  offset: text.length,
+                );
+                _recompute();
+              },
+              icon: const Icon(Icons.content_paste_rounded),
+            ),
+            IconButton(
+              tooltip: s.copyLink,
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              onPressed: _rulesController.text.trim().isEmpty
+                  ? null
+                  : () {
+                      Clipboard.setData(
+                        ClipboardData(text: _rulesController.text),
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(s.linkCopied)),
+                      );
+                    },
+              icon: const Icon(Icons.copy_rounded),
+            ),
+            IconButton(
+              tooltip: s.clear,
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              onPressed: _rulesController.text.isEmpty
+                  ? null
+                  : () {
+                      _rulesController.clear();
+                      _recompute();
+                    },
+              icon: const Icon(Icons.delete_outline_rounded),
+            ),
           ],
         ),
         if (_showIssues && _validation.issues.isNotEmpty) ...[
