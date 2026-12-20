@@ -23,6 +23,7 @@ import 'services/link_import_service.dart';
 import 'services/routing_rules_service.dart';
 import 'services/server_export_service.dart';
 import 'services/server_selection_service.dart';
+import 'services/subscription_health_service.dart';
 import 'widgets/axis_expressive.dart';
 import 'widgets/diagnostics_dialog.dart';
 import 'widgets/live_monitor_dialog.dart';
@@ -3210,6 +3211,67 @@ class _MainNavigationState extends State<MainNavigation>
                             ),
                           ),
                   ],
+                  if (group != null)
+                    Builder(
+                      builder: (_) {
+                        final health = SubscriptionHealthService.evaluate(group!);
+                        if (!health.needsAttention) {
+                          return const SizedBox.shrink();
+                        }
+                        final isCritical =
+                            health.level == SubscriptionHealthLevel.critical;
+                        final bg = isCritical
+                            ? cs.errorContainer
+                            : cs.tertiaryContainer;
+                        final fg = isCritical
+                            ? cs.onErrorContainer
+                            : cs.onTertiaryContainer;
+                        final message = health.isExpired
+                            ? s.subExpired
+                            : (health.isTrafficExhausted
+                                  ? s.quotaExhausted
+                                  : ((health.daysLeft != null &&
+                                            health.daysLeft! <= 3)
+                                        ? '${s.subExpiringSoon} (${health.daysLeft}d)'
+                                        : s.quotaLowWarning));
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: bg,
+                                borderRadius: MdShape.fullRadius,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isCritical
+                                        ? Icons.error_outline_rounded
+                                        : Icons.warning_amber_rounded,
+                                    size: 14,
+                                    color: fg,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    message,
+                                    style: textTheme.labelSmall?.copyWith(
+                                      color: fg,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                 ],
               ),
             ),

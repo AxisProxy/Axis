@@ -49,6 +49,8 @@ class AxisStrings {
   final String sessionHistoryTitle, historyEmpty, historySessions, historyDuration, historyTopServer;
   final String presetGaming, presetBrowsers, presetMessengers, presetDevTools;
   final String exportCustomServers, copyPlainLinks, copyBase64Bundle, bundleCopied;
+  final String keyboardShortcuts, shortcutToggleVpn, shortcutSearchServers, shortcutLiveMonitor, shortcutDiagnostics, shortcutSwitchTabs;
+  final String quotaLowWarning, quotaExhausted, subExpiringSoon, subExpired;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -112,6 +114,8 @@ class AxisStrings {
     required this.sessionHistoryTitle, required this.historyEmpty, required this.historySessions, required this.historyDuration, required this.historyTopServer,
     required this.presetGaming, required this.presetBrowsers, required this.presetMessengers, required this.presetDevTools,
     required this.exportCustomServers, required this.copyPlainLinks, required this.copyBase64Bundle, required this.bundleCopied,
+    required this.keyboardShortcuts, required this.shortcutToggleVpn, required this.shortcutSearchServers, required this.shortcutLiveMonitor, required this.shortcutDiagnostics, required this.shortcutSwitchTabs,
+    required this.quotaLowWarning, required this.quotaExhausted, required this.subExpiringSoon, required this.subExpired,
   });
 
   static AxisStrings en = AxisStrings(
@@ -301,6 +305,16 @@ class AxisStrings {
     copyPlainLinks: 'Copy links',
     copyBase64Bundle: 'Copy Base64 bundle',
     bundleCopied: 'Bundle copied',
+    keyboardShortcuts: 'Keyboard shortcuts',
+    shortcutToggleVpn: 'Connect / Disconnect',
+    shortcutSearchServers: 'Search servers',
+    shortcutLiveMonitor: 'Open Live Monitor',
+    shortcutDiagnostics: 'Open Diagnostics',
+    shortcutSwitchTabs: 'Switch tabs',
+    quotaLowWarning: 'Traffic running low',
+    quotaExhausted: 'Traffic limit reached',
+    subExpiringSoon: 'Expires soon',
+    subExpired: 'Subscription expired',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -491,6 +505,16 @@ class AxisStrings {
     copyPlainLinks: 'Копировать ссылки',
     copyBase64Bundle: 'Копировать Base64',
     bundleCopied: 'Пакет скопирован',
+    keyboardShortcuts: 'Горячие клавиши',
+    shortcutToggleVpn: 'Подключить / отключить',
+    shortcutSearchServers: 'Поиск серверов',
+    shortcutLiveMonitor: 'Открыть монитор соединений',
+    shortcutDiagnostics: 'Открыть диагностику',
+    shortcutSwitchTabs: 'Переключить вкладки',
+    quotaLowWarning: 'Трафик заканчивается',
+    quotaExhausted: 'Лимит трафика исчерпан',
+    subExpiringSoon: 'Скоро истечёт',
+    subExpired: 'Подписка истекла',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -680,6 +704,16 @@ class AxisStrings {
     copyPlainLinks: '复制链接列表',
     copyBase64Bundle: '复制 Base64 订阅',
     bundleCopied: '已复制节点包',
+    keyboardShortcuts: '键盘快捷键',
+    shortcutToggleVpn: '连接 / 断开',
+    shortcutSearchServers: '搜索服务器',
+    shortcutLiveMonitor: '打开实时监控',
+    shortcutDiagnostics: '打开网络诊断',
+    shortcutSwitchTabs: '切换标签页',
+    quotaLowWarning: '流量即将用尽',
+    quotaExhausted: '流量已耗尽',
+    subExpiringSoon: '即将到期',
+    subExpired: '订阅已过期',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {
