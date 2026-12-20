@@ -1128,11 +1128,76 @@ class _MainNavigationState extends State<MainNavigation>
   Future<void> _updateTrayMenu() async {
     if (!_platform.supportsSystemTray) return;
     try {
+      final routingMode = CoreService.normalizeRoutingMode(
+        widget.config['routingMode']?.toString(),
+      );
+      final serverLabel = _selectedServer != null
+          ? _displayServerNameFromRaw(_selectedServer!)
+          : '';
+      final tooltip = _isConnected
+          ? (serverLabel.isNotEmpty
+                ? 'Axis — $serverLabel'
+                : 'Axis — ${s.vpnActive}')
+          : 'Axis — ${s.disconnected}';
+
       final Menu menu = Menu();
       await menu.buildFrom([
         MenuItemLabel(
           label: _isConnected ? s.disconnect : s.connect,
           onClicked: (_) => _handleConnect(),
+        ),
+        MenuSeparator(),
+        SubMenu(
+          label: s.routingMode,
+          children: [
+            MenuItemCheckbox(
+              label: s.routingModeRule,
+              checked: routingMode == 'rule',
+              onClicked: (_) => unawaited(_switchRoutingMode('rule')),
+            ),
+            MenuItemCheckbox(
+              label: s.routingModeGlobal,
+              checked: routingMode == 'global',
+              onClicked: (_) => unawaited(_switchRoutingMode('global')),
+            ),
+            MenuItemCheckbox(
+              label: s.routingModeDirect,
+              checked: routingMode == 'direct',
+              onClicked: (_) => unawaited(_switchRoutingMode('direct')),
+            ),
+          ],
+        ),
+        if (_platform.supportsProxyModes)
+          SubMenu(
+            label: s.proxyMode,
+            children: [
+              MenuItemCheckbox(
+                label: s.tunMode,
+                checked: _coreService.currentMode == CoreService.modeTun,
+                onClicked: (_) => unawaited(_switchProxyMode(CoreService.modeTun)),
+              ),
+              MenuItemCheckbox(
+                label: s.sysProxy,
+                checked: _coreService.currentMode == CoreService.modeSysProxy,
+                onClicked: (_) =>
+                    unawaited(_switchProxyMode(CoreService.modeSysProxy)),
+              ),
+              MenuItemCheckbox(
+                label: s.simpleProxy,
+                checked: _coreService.currentMode == CoreService.modeProxy,
+                onClicked: (_) =>
+                    unawaited(_switchProxyMode(CoreService.modeProxy)),
+              ),
+            ],
+          ),
+        MenuItemLabel(
+          label: s.fastestServer,
+          onClicked: (_) => unawaited(_selectFastestServer()),
+        ),
+        MenuItemLabel(
+          label: s.flushDnsCache,
+          enabled: _isConnected,
+          onClicked: (_) => unawaited(_coreService.flushFakeIpCache()),
         ),
         MenuSeparator(),
         MenuItemLabel(label: s.showWindow, onClicked: (_) => _appWindow.show()),
@@ -1145,6 +1210,7 @@ class _MainNavigationState extends State<MainNavigation>
         ),
       ]);
       await _systemTray.setContextMenu(menu);
+      await _systemTray.setToolTip(tooltip);
       await _updateTrayIcon();
     } catch (e) {
       debugPrint('Tray menu update error: $e');
