@@ -32,6 +32,7 @@ import 'widgets/diagnostics_dialog.dart';
 import 'widgets/live_monitor_dialog.dart';
 import 'widgets/ping_health_strip.dart';
 import 'widgets/routing_rules_dialog.dart';
+import 'widgets/traffic_sparkline.dart';
 
 bool _cliStartMinimized = false;
 
@@ -47,6 +48,24 @@ void main(List<String> args) async {
     });
   }
   runApp(const AxisApp());
+}
+
+class _TrafficSnapshot {
+  final int up;
+  final int down;
+  final int sessionUp;
+  final int sessionDown;
+  final List<int> downSamples;
+  final List<int> upSamples;
+
+  const _TrafficSnapshot({
+    this.up = 0,
+    this.down = 0,
+    this.sessionUp = 0,
+    this.sessionDown = 0,
+    this.downSamples = const [],
+    this.upSamples = const [],
+  });
 }
 
 class AxisApp extends StatefulWidget {
@@ -539,10 +558,23 @@ class _MainNavigationState extends State<MainNavigation>
   String _subscriptionName = '';
   Timer? _updateTimer;
   Timer? _uptimeTimer;
+  static const int _maxTrafficSamples = 30;
   StreamSubscription<({int up, int down})>? _trafficSub;
+  final List<int> _downSamples = [];
+  final List<int> _upSamples = [];
+  int _sessionDownBytes = 0;
+  int _sessionUpBytes = 0;
   final ValueNotifier<String> _uptimeNotifier = ValueNotifier<String>('00:00');
-  final ValueNotifier<({int up, int down})> _trafficNotifier =
-      ValueNotifier<({int up, int down})>((up: 0, down: 0));
+  final ValueNotifier<_TrafficSnapshot> _trafficNotifier =
+      ValueNotifier<_TrafficSnapshot>(const _TrafficSnapshot());
+
+  void _resetTrafficStats() {
+    _downSamples.clear();
+    _upSamples.clear();
+    _sessionDownBytes = 0;
+    _sessionUpBytes = 0;
+    _trafficNotifier.value = const _TrafficSnapshot();
+  }
   DateTime? _connectedSince;
   bool _isPingingAll = false;
   bool _isPingingSingle = false;
@@ -1056,10 +1088,28 @@ class _MainNavigationState extends State<MainNavigation>
         _uptimeNotifier.value = _formatUptime();
       }
     });
+    _resetTrafficStats();
     _trafficSub?.cancel();
     _trafficSub = _coreService.trafficStream().listen((t) {
       if (mounted && _isConnected) {
-        _trafficNotifier.value = t;
+        _downSamples.add(t.down);
+        _upSamples.add(t.up);
+        if (_downSamples.length > _maxTrafficSamples) {
+          _downSamples.removeAt(0);
+        }
+        if (_upSamples.length > _maxTrafficSamples) {
+          _upSamples.removeAt(0);
+        }
+        _sessionDownBytes += t.down;
+        _sessionUpBytes += t.up;
+        _trafficNotifier.value = _TrafficSnapshot(
+          up: t.up,
+          down: t.down,
+          sessionUp: _sessionUpBytes,
+          sessionDown: _sessionDownBytes,
+          downSamples: List<int>.unmodifiable(_downSamples),
+          upSamples: List<int>.unmodifiable(_upSamples),
+        );
       }
     });
     setState(() {
@@ -1076,7 +1126,7 @@ class _MainNavigationState extends State<MainNavigation>
     _uptimeTimer = null;
     _trafficSub?.cancel();
     _trafficSub = null;
-    _trafficNotifier.value = (up: 0, down: 0);
+    _resetTrafficStats();
     _uptimeNotifier.value = '00:00';
     _ipFetchEpoch++;
     setState(() {
@@ -2457,7 +2507,7 @@ class _MainNavigationState extends State<MainNavigation>
         _uptimeTimer = null;
         _trafficSub?.cancel();
         _trafficSub = null;
-        _trafficNotifier.value = (up: 0, down: 0);
+        _resetTrafficStats();
         _uptimeNotifier.value = '00:00';
         if (mounted) {
           setState(() {
@@ -2574,7 +2624,7 @@ class _MainNavigationState extends State<MainNavigation>
         _uptimeTimer = null;
         _trafficSub?.cancel();
         _trafficSub = null;
-        _trafficNotifier.value = (up: 0, down: 0);
+        _resetTrafficStats();
         _uptimeNotifier.value = '00:00';
         _ipFetchEpoch++;
         setState(() {
@@ -2603,7 +2653,7 @@ class _MainNavigationState extends State<MainNavigation>
       _uptimeTimer = null;
       _trafficSub?.cancel();
       _trafficSub = null;
-      _trafficNotifier.value = (up: 0, down: 0);
+      _resetTrafficStats();
       _uptimeNotifier.value = '00:00';
       _ipFetchEpoch++;
       if (!mounted) return;
@@ -3405,135 +3455,158 @@ class _MainNavigationState extends State<MainNavigation>
       },
     );
 
-    final statsRow = Row(
-      children: [
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerLow,
-              borderRadius: MdShape.largeIncreasedRadius,
-              border: Border.all(
-                color: cs.outlineVariant.withValues(alpha: 0.6),
+    final statsRow = IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerLow,
+                borderRadius: MdShape.largeIncreasedRadius,
+                border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.6),
+                ),
               ),
-            ),
-            child: ValueListenableBuilder<({int up, int down})>(
-              valueListenable: _trafficNotifier,
-              builder: (context, traffic, _) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.swap_vert_rounded,
-                          size: 16,
-                          color: cs.primary,
+              child: ValueListenableBuilder<_TrafficSnapshot>(
+                valueListenable: _trafficNotifier,
+                builder: (context, traffic, _) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.swap_vert_rounded,
+                            size: 16,
+                            color: cs.primary,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            s.trafficLabel,
+                            style: textTheme.labelMedium?.copyWith(
+                              color: cs.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _isConnected ? '↓ ${_formatSpeed(traffic.down)}' : '↓ —',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleSmall?.copyWith(
+                          fontFamily: _monoFontFamily,
+                          fontWeight: FontWeight.w700,
                         ),
-                        const SizedBox(width: 6),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _isConnected ? '↑ ${_formatSpeed(traffic.up)}' : '↑ —',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodySmall?.copyWith(
+                          fontFamily: _monoFontFamily,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      AxisTrafficSparkline(
+                        downSamples: traffic.downSamples,
+                        upSamples: traffic.upSamples,
+                        isConnected: _isConnected,
+                        height: 30,
+                      ),
+                      if (_isConnected) ...[
+                        const SizedBox(height: 6),
                         Text(
-                          switch (_currentLang) {
-                            'ru' => 'Трафик',
-                            'zh' => '流量',
-                            _ => 'Traffic',
-                          },
-                          style: textTheme.labelMedium?.copyWith(
+                          '${s.sessionTotalLabel}: ↓${_formatBytes(traffic.sessionDown)} · ↑${_formatBytes(traffic.sessionUp)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.labelSmall?.copyWith(
+                            fontFamily: _monoFontFamily,
                             color: cs.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _isConnected ? '↓ ${_formatSpeed(traffic.down)}' : '↓ —',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleSmall?.copyWith(
-                        fontFamily: _monoFontFamily,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _isConnected ? '↑ ${_formatSpeed(traffic.up)}' : '↑ —',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodySmall?.copyWith(
-                        fontFamily: _monoFontFamily,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
-        const SizedBox(width: MdSpacing.xs + 4),
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerLow,
-              borderRadius: MdShape.largeIncreasedRadius,
-              border: Border.all(
-                color: cs.outlineVariant.withValues(alpha: 0.6),
+                    ],
+                  );
+                },
               ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.schedule_rounded,
-                      size: 16,
-                      color: cs.secondary,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        _isConnected ? s.vpnActive : s.vpnInactive,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.labelMedium?.copyWith(
-                          color: cs.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
+          ),
+          const SizedBox(width: MdSpacing.xs + 4),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerLow,
+                borderRadius: MdShape.largeIncreasedRadius,
+                border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.6),
                 ),
-                const SizedBox(height: 8),
-                ValueListenableBuilder<String>(
-                  valueListenable: _uptimeNotifier,
-                  builder: (context, uptime, _) {
-                    return Text(
-                      _isConnected ? uptime : '00:00',
-                      style: textTheme.titleSmall?.copyWith(
-                        fontFamily: _monoFontFamily,
-                        fontWeight: FontWeight.w700,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 16,
+                            color: cs.secondary,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              _isConnected ? s.vpnActive : s.vpnInactive,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.labelMedium?.copyWith(
+                                color: cs.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  selectedPing != null ? '$selectedPing ms • VPN' : 'VPN',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant,
+                      const SizedBox(height: 8),
+                      ValueListenableBuilder<String>(
+                        valueListenable: _uptimeNotifier,
+                        builder: (context, uptime, _) {
+                          return Text(
+                            _isConnected ? uptime : '00:00',
+                            style: textTheme.titleLarge?.copyWith(
+                              fontFamily: _monoFontFamily,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                  Text(
+                    selectedPing != null ? '$selectedPing ms • VPN' : 'VPN',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
 
     final connectButton = _isConnected && !_isConnecting
