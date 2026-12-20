@@ -19,6 +19,7 @@ import 'platform/axis_platform.dart';
 import 'theme/m3_theme.dart';
 import 'theme/m3_tokens.dart';
 import 'services/dns_presets.dart';
+import 'services/link_import_service.dart';
 import 'services/routing_rules_service.dart';
 import 'services/server_selection_service.dart';
 import 'widgets/axis_expressive.dart';
@@ -531,6 +532,7 @@ class _MainNavigationState extends State<MainNavigation>
   bool _isPingingAll = false;
   bool _isPingingSingle = false;
   bool _isSelectingFastest = false;
+  bool _isSyncingAllSubs = false;
   bool _sortByPing = false;
   bool _showFavoritesOnly = false;
   final ValueNotifier<bool> _ipHoveredNotifier = ValueNotifier<bool>(false);
@@ -1563,60 +1565,140 @@ class _MainNavigationState extends State<MainNavigation>
     final linkCtrl = TextEditingController();
     await showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(s.addServer),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: SizedBox(
-            width: double.maxFinite,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameCtrl,
-                  decoration: InputDecoration(labelText: s.name),
+      builder: (ctx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) {
+          final detected = LinkImportService.extractServerLinks(linkCtrl.text);
+          final isBulk = detected.length > 1;
+          return AlertDialog(
+            title: Text(s.addServer),
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 500),
+              child: SizedBox(
+                width: double.maxFinite,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!isBulk) ...[
+                      TextField(
+                        controller: nameCtrl,
+                        decoration: InputDecoration(labelText: s.name),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    TextField(
+                      controller: linkCtrl,
+                      minLines: 2,
+                      maxLines: 5,
+                      onChanged: (_) => setDialogState(() {}),
+                      decoration: InputDecoration(
+                        labelText: s.serverLink,
+                        suffixIcon: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: s.wizardPaste,
+                              icon: const Icon(Icons.content_paste_rounded),
+                              onPressed: () async {
+                                final data = await Clipboard.getData(
+                                  Clipboard.kTextPlain,
+                                );
+                                final text = data?.text ?? '';
+                                if (text.isNotEmpty) {
+                                  linkCtrl.text = text;
+                                  linkCtrl.selection = TextSelection.collapsed(
+                                    offset: text.length,
+                                  );
+                                  setDialogState(() {});
+                                }
+                              },
+                            ),
+                            ?_qrScanSuffixIcon(linkCtrl),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (isBulk) ...[
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Chip(
+                          visualDensity: VisualDensity.compact,
+                          avatar: const Icon(
+                            Icons.playlist_add_check_rounded,
+                            size: 16,
+                          ),
+                          label: Text(
+                            '${detected.length} ${s.linksDetectedSuffix}',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: linkCtrl,
-                  decoration: InputDecoration(
-                    labelText: s.serverLink,
-                    suffixIcon: _qrScanSuffixIcon(linkCtrl),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(s.cancel),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final ok = await _coreService.addCustomServer(
-                name: nameCtrl.text.trim(),
-                link: linkCtrl.text.trim(),
-              );
-              if (!ctx.mounted || !mounted) return;
-              Navigator.of(ctx).pop();
-              if (!ok) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(s.serverAddFailed)));
-                return;
-              }
-              setState(() => _reloadServersData());
-              ScaffoldMessenger.of(
-                context,
-              ).showSnackBar(SnackBar(content: Text(s.serverAdded)));
-            },
-            child: Text(s.add),
-          ),
-        ],
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(s.cancel),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  final links = LinkImportService.extractServerLinks(
+                    linkCtrl.text,
+                  );
+                  if (links.length > 1) {
+                    var added = 0;
+                    for (final item in links) {
+                      final ok = await _coreService.addCustomServer(
+                        name: item.name,
+                        link: item.link,
+                      );
+                      if (ok) added++;
+                    }
+                    if (!ctx.mounted || !mounted) return;
+                    Navigator.of(ctx).pop();
+                    if (added == 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(s.serverAddFailed)),
+                      );
+                      return;
+                    }
+                    setState(() => _reloadServersData());
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('${s.serversImported}: $added'),
+                      ),
+                    );
+                    return;
+                  }
+                  final ok = await _coreService.addCustomServer(
+                    name: nameCtrl.text.trim(),
+                    link: linkCtrl.text.trim(),
+                  );
+                  if (!ctx.mounted || !mounted) return;
+                  Navigator.of(ctx).pop();
+                  if (!ok) {
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text(s.serverAddFailed)));
+                    return;
+                  }
+                  setState(() => _reloadServersData());
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(s.serverAdded)));
+                },
+                child: Text(s.add),
+              ),
+            ],
+          );
+        },
       ),
     );
+    nameCtrl.dispose();
+    linkCtrl.dispose();
   }
 
   Future<void> _showAddSubscriptionDialog() async {
@@ -1736,6 +1818,77 @@ class _MainNavigationState extends State<MainNavigation>
     }
   }
 
+  Future<void> _refreshAllSubscriptions(List<SubscriptionGroup> groups) async {
+    if (_isSyncingAllSubs || groups.isEmpty) return;
+    setState(() => _isSyncingAllSubs = true);
+    var okCount = 0;
+    try {
+      for (final g in groups) {
+        final result = await _coreService.refreshSubscription(g.id);
+        if (result.success) okCount++;
+      }
+      if (!mounted) return;
+      setState(() => _reloadServersData());
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${s.subsSyncedSummary}: $okCount/${groups.length}'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSyncingAllSubs = false);
+    }
+  }
+
+  void _showSubscriptionQrDialog(SubscriptionGroup group) {
+    final url = group.url.trim();
+    if (url.isEmpty) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: MdShape.extraLargeRadius),
+        title: Text(group.name),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: MdShape.largeRadius,
+              ),
+              child: QrImageView(data: url, size: 200),
+            ),
+            const SizedBox(height: 12),
+            SelectableText(
+              url,
+              maxLines: 3,
+              style: TextStyle(
+                fontFamily: _monoFontFamily,
+                fontSize: 11.5,
+                color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: url));
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(s.linkCopied)),
+              );
+            },
+            child: Text(s.copyUrl),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.ok),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showSubscriptionContextMenu(
     SubscriptionGroup group,
     Offset position,
@@ -1757,6 +1910,24 @@ class _MainNavigationState extends State<MainNavigation>
             title: Text(s.syncSubscription),
           ),
         ),
+        if (group.url.trim().isNotEmpty) ...[
+          PopupMenuItem(
+            value: 'copy_url',
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.copy_rounded),
+              title: Text(s.copyUrl),
+            ),
+          ),
+          PopupMenuItem(
+            value: 'qr',
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.qr_code_rounded),
+              title: Text(s.qrCode),
+            ),
+          ),
+        ],
         PopupMenuItem(
           value: 'rename',
           child: ListTile(
@@ -1778,6 +1949,13 @@ class _MainNavigationState extends State<MainNavigation>
     if (!mounted) return;
     if (selected == 'sync') {
       await _refreshSubscription(group);
+    } else if (selected == 'copy_url') {
+      Clipboard.setData(ClipboardData(text: group.url.trim()));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.linkCopied)),
+      );
+    } else if (selected == 'qr') {
+      _showSubscriptionQrDialog(group);
     } else if (selected == 'rename') {
       await _showRenameSubscriptionDialog(group);
     } else if (selected == 'delete') {
@@ -3548,13 +3726,29 @@ class _MainNavigationState extends State<MainNavigation>
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Row(
+            child: Wrap(
+              spacing: 10,
+              runSpacing: 8,
               children: [
                 FilledButton.icon(
                   onPressed: _showAddSubscriptionDialog,
                   icon: const Icon(Icons.playlist_add),
                   label: Text(s.addSubscription),
                 ),
+                if (groups.length > 1)
+                  FilledButton.tonalIcon(
+                    onPressed: _isSyncingAllSubs
+                        ? null
+                        : () => _refreshAllSubscriptions(groups),
+                    icon: _isSyncingAllSubs
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.sync_rounded, size: 18),
+                    label: Text(s.updateAllSubs),
+                  ),
               ],
             ),
           ),
@@ -3630,6 +3824,18 @@ class _MainNavigationState extends State<MainNavigation>
                                     onSelected: (action) {
                                       if (action == 'sync') {
                                         _refreshSubscription(group);
+                                      } else if (action == 'copy_url') {
+                                        Clipboard.setData(
+                                          ClipboardData(text: group.url.trim()),
+                                        );
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                              SnackBar(
+                                                content: Text(s.linkCopied),
+                                              ),
+                                            );
+                                      } else if (action == 'qr') {
+                                        _showSubscriptionQrDialog(group);
                                       } else if (action == 'rename') {
                                         _showRenameSubscriptionDialog(group);
                                       } else if (action == 'delete') {
@@ -3645,6 +3851,28 @@ class _MainNavigationState extends State<MainNavigation>
                                           title: Text(s.syncSubscription),
                                         ),
                                       ),
+                                      if (group.url.trim().isNotEmpty) ...[
+                                        PopupMenuItem(
+                                          value: 'copy_url',
+                                          child: ListTile(
+                                            dense: true,
+                                            leading: const Icon(
+                                              Icons.copy_rounded,
+                                            ),
+                                            title: Text(s.copyUrl),
+                                          ),
+                                        ),
+                                        PopupMenuItem(
+                                          value: 'qr',
+                                          child: ListTile(
+                                            dense: true,
+                                            leading: const Icon(
+                                              Icons.qr_code_rounded,
+                                            ),
+                                            title: Text(s.qrCode),
+                                          ),
+                                        ),
+                                      ],
                                       PopupMenuItem(
                                         value: 'rename',
                                         child: ListTile(
@@ -3799,6 +4027,40 @@ function main(config, profileName) {
               );
             }
 
+            final snippetRow = SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: LinkImportService.scriptSnippets.map((snippet) {
+                  final label = switch (snippet.id) {
+                    'doh_dns' => s.snippetDohDns,
+                    'prepend_rules' => s.snippetPrependRules,
+                    'filter_info_nodes' => s.snippetFilterInfo,
+                    'url_test_group' => s.snippetUrlTest,
+                    _ => snippet.id,
+                  };
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      avatar: const Icon(Icons.bolt_rounded, size: 15),
+                      label: Text(label),
+                      onPressed: isSaving
+                          ? null
+                          : () {
+                              setDialogState(() {
+                                scriptCtrl.text = snippet.code;
+                                scriptCtrl.selection = TextSelection.collapsed(
+                                  offset: snippet.code.length,
+                                );
+                                statusMsg = null;
+                              });
+                            },
+                    ),
+                  );
+                }).toList(),
+              ),
+            );
+
             final hintBox = Container(
               padding: const EdgeInsets.all(MdSpacing.sm),
               decoration: BoxDecoration(
@@ -3934,7 +4196,9 @@ function main(config, profileName) {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           hintBox,
-                          const SizedBox(height: MdSpacing.sm),
+                          const SizedBox(height: 8),
+                          snippetRow,
+                          const SizedBox(height: MdSpacing.xs),
                           Expanded(child: editorField),
                           statusBanner,
                           const SizedBox(height: 8),
@@ -4019,7 +4283,9 @@ function main(config, profileName) {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       hintBox,
-                      const SizedBox(height: MdSpacing.sm),
+                      const SizedBox(height: 8),
+                      snippetRow,
+                      const SizedBox(height: MdSpacing.xs),
                       SizedBox(height: 300, child: editorField),
                       statusBanner,
                     ],

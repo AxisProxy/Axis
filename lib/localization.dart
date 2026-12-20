@@ -43,6 +43,8 @@ class AxisStrings {
   final String fastestServer, fastestServerSelected, noReachableServers;
   final String topAppsLabel, topHostsLabel, connectionDetails, copyHost, closeConnection, copyLogs, logsCopied;
   final String quickRuleBypass, quickRuleProxy, quickRuleBlock, quickRuleBypassProcess, quickRuleAdded;
+  final String linksDetectedSuffix, serversImported, updateAllSubs, subsSyncedSummary, copyUrl;
+  final String snippetDohDns, snippetPrependRules, snippetFilterInfo, snippetUrlTest;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -100,6 +102,8 @@ class AxisStrings {
     required this.fastestServer, required this.fastestServerSelected, required this.noReachableServers,
     required this.topAppsLabel, required this.topHostsLabel, required this.connectionDetails, required this.copyHost, required this.closeConnection, required this.copyLogs, required this.logsCopied,
     required this.quickRuleBypass, required this.quickRuleProxy, required this.quickRuleBlock, required this.quickRuleBypassProcess, required this.quickRuleAdded,
+    required this.linksDetectedSuffix, required this.serversImported, required this.updateAllSubs, required this.subsSyncedSummary, required this.copyUrl,
+    required this.snippetDohDns, required this.snippetPrependRules, required this.snippetFilterInfo, required this.snippetUrlTest,
   });
 
   static AxisStrings en = AxisStrings(
@@ -261,6 +265,15 @@ class AxisStrings {
     quickRuleBlock: 'Block',
     quickRuleBypassProcess: 'Bypass process',
     quickRuleAdded: 'Rule added',
+    linksDetectedSuffix: 'links detected',
+    serversImported: 'Imported servers',
+    updateAllSubs: 'Update all',
+    subsSyncedSummary: 'Synced',
+    copyUrl: 'Copy URL',
+    snippetDohDns: 'DoH DNS',
+    snippetPrependRules: 'Prepend rules',
+    snippetFilterInfo: 'Filter info nodes',
+    snippetUrlTest: 'Auto URL-test',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -423,6 +436,15 @@ class AxisStrings {
     quickRuleBlock: 'Блокировать',
     quickRuleBypassProcess: 'Исключить процесс',
     quickRuleAdded: 'Правило добавлено',
+    linksDetectedSuffix: 'ссылок найдено',
+    serversImported: 'Импортировано серверов',
+    updateAllSubs: 'Обновить все',
+    subsSyncedSummary: 'Обновлено',
+    copyUrl: 'Копировать URL',
+    snippetDohDns: 'DoH DNS',
+    snippetPrependRules: 'Добавить правила',
+    snippetFilterInfo: 'Убрать инфо-узлы',
+    snippetUrlTest: 'Авто URL-test',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -584,6 +606,15 @@ class AxisStrings {
     quickRuleBlock: '拦截',
     quickRuleBypassProcess: '绕过该进程',
     quickRuleAdded: '规则已添加',
+    linksDetectedSuffix: '条链接已识别',
+    serversImported: '已导入节点',
+    updateAllSubs: '全部更新',
+    subsSyncedSummary: '已同步',
+    copyUrl: '复制链接',
+    snippetDohDns: 'DoH DNS',
+    snippetPrependRules: '前置规则',
+    snippetFilterInfo: '过滤信息节点',
+    snippetUrlTest: '自动测速组',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {
