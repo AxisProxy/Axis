@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../localization.dart';
+import '../services/rule_conflict_service.dart';
 import '../services/routing_rules_service.dart';
 import '../theme/m3_tokens.dart';
 
@@ -32,6 +33,7 @@ class _RoutingRulesDialogState extends State<RoutingRulesDialog> {
   bool _showIssues = false;
 
   late RoutingRuleValidationResult _validation;
+  List<RuleConflict> _conflicts = const [];
   RuleMatchResult? _matchResult;
 
   @override
@@ -39,6 +41,7 @@ class _RoutingRulesDialogState extends State<RoutingRulesDialog> {
     super.initState();
     _rulesController = TextEditingController(text: widget.initialRules);
     _validation = RoutingRulesService.validate(_rulesController.text);
+    _conflicts = RuleConflictService.analyze(_rulesController.text);
   }
 
   @override
@@ -52,13 +55,14 @@ class _RoutingRulesDialogState extends State<RoutingRulesDialog> {
   void _recompute() {
     setState(() {
       _validation = RoutingRulesService.validate(_rulesController.text);
+      _conflicts = RuleConflictService.analyze(_rulesController.text);
       _matchResult = _testerController.text.trim().isEmpty
           ? null
           : RoutingRulesService.testInput(
               _rulesController.text,
               _testerController.text,
             );
-      if (_validation.issues.isEmpty) _showIssues = false;
+      if (_validation.issues.isEmpty && _conflicts.isEmpty) _showIssues = false;
     });
   }
 
@@ -373,6 +377,18 @@ class _RoutingRulesDialogState extends State<RoutingRulesDialog> {
                       onPressed: () =>
                           setState(() => _showIssues = !_showIssues),
                     ),
+                  if (_conflicts.isNotEmpty)
+                    ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(
+                        '${_conflicts.length} ${s.rulesConflictsLabel}',
+                        style: TextStyle(color: cs.onTertiaryContainer),
+                      ),
+                      backgroundColor: cs.tertiaryContainer,
+                      side: BorderSide.none,
+                      onPressed: () =>
+                          setState(() => _showIssues = !_showIssues),
+                    ),
                 ],
               ),
             ),
@@ -422,28 +438,38 @@ class _RoutingRulesDialogState extends State<RoutingRulesDialog> {
             ),
           ],
         ),
-        if (_showIssues && _validation.issues.isNotEmpty) ...[
+        if (_showIssues &&
+            (_validation.issues.isNotEmpty || _conflicts.isNotEmpty)) ...[
           const SizedBox(height: 6),
           Container(
-            constraints: const BoxConstraints(maxHeight: 96),
+            constraints: const BoxConstraints(maxHeight: 112),
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: cs.errorContainer.withValues(alpha: 0.45),
               borderRadius: MdShape.smallRadius,
             ),
-            child: ListView.builder(
+            child: ListView(
               shrinkWrap: true,
-              itemCount: _validation.issues.length,
-              itemBuilder: (_, idx) {
-                final issue = _validation.issues[idx];
-                return Text(
-                  '${s.rulesLineLabel} ${issue.lineNumber}: ${issue.reason}',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: cs.onErrorContainer,
-                    fontFamily: widget.monoFontFamily,
+              children: [
+                ..._validation.issues.map(
+                  (issue) => Text(
+                    '${s.rulesLineLabel} ${issue.lineNumber}: ${issue.reason}',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: cs.onErrorContainer,
+                      fontFamily: widget.monoFontFamily,
+                    ),
                   ),
-                );
-              },
+                ),
+                ..._conflicts.map(
+                  (c) => Text(
+                    '${s.rulesLineLabel} ${c.lineNumber}: ${c.kind == RuleConflictKind.duplicate ? s.ruleDuplicateHint : s.ruleShadowedHint}',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: cs.onTertiaryContainer,
+                      fontFamily: widget.monoFontFamily,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
