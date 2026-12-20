@@ -8,6 +8,8 @@ import 'package:yaml/yaml.dart';
 import 'package:flutter_js/flutter_js.dart';
 import 'app_paths.dart';
 import 'platform/axis_platform.dart';
+import 'services/core_restart_policy.dart';
+import 'services/port_conflict_detector.dart';
 import 'services/yaml_profile_service.dart';
 
 class SubscriptionUpdateResult {
@@ -232,6 +234,8 @@ class CoreService {
   Map<String, String> _selectorSelections = {};
   VoidCallback? onUnexpectedStop;
   CoreSettings settings = const CoreSettings();
+  final CoreRestartPolicy _restartPolicy = const CoreRestartPolicy();
+  int? _activeMixedPortOverride;
   int _restartAttempts = 0;
   DateTime? _lastRestartAttempt;
   bool _isRestartingCore = false;
@@ -243,8 +247,9 @@ class CoreService {
   bool get isRunning => _platform.isCoreRunning;
   // Android VpnService (hev-socks5-tunnel) hardcodes SOCKS5 port 2080, so
   // custom mixed-port is only active on platforms with proxy modes (Windows).
-  int get effectiveMixedPort =>
-      _platform.supportsProxyModes ? settings.mixedPort.clamp(1024, 65535) : 2080;
+  int get effectiveMixedPort => _platform.supportsProxyModes
+      ? (_activeMixedPortOverride ?? settings.mixedPort.clamp(1024, 65535))
+      : 2080;
   Map<String, String> get selectorSelections => Map.unmodifiable(_selectorSelections);
 
   void applyActiveSubscriptionId(String? id) {
@@ -296,6 +301,9 @@ class CoreService {
   }
 
   void applySettings(CoreSettings next) {
+    if (!isRunning || next.mixedPort != settings.mixedPort) {
+      _activeMixedPortOverride = null;
+    }
     settings = next;
     unawaited(_platform.updateSplitTunnelConfig(
       next.splitTunnelMode,
@@ -308,10 +316,26 @@ class CoreService {
     debugPrint("Запуск ядра Mihomo...");
     _manualStopping = false;
     _restartAttempts = 0;
+    _activeMixedPortOverride = null;
     await getServerEntries();
     if (_selectedServerLink == null && _serversData.isNotEmpty) {
       _selectedServerName = _serversData.first['name'];
       _selectedServerLink = _serversData.first['link'];
+    }
+    if (_platform.supportsProxyModes) {
+      final preferredPort = settings.mixedPort.clamp(1024, 65535);
+      if (!await PortConflictDetector.isPortAvailable(preferredPort)) {
+        final fallbackPort = await PortConflictDetector.findAvailablePort(
+          preferredPort: preferredPort,
+          maxOffset: 20,
+        );
+        if (fallbackPort != null && fallbackPort != preferredPort) {
+          _activeMixedPortOverride = fallbackPort;
+          debugPrint(
+            'Порт $preferredPort занят, временно используем свободный порт $fallbackPort',
+          );
+        }
+      }
     }
     final generated = await _generateMihomoConfig();
     if (!generated) {
@@ -345,6 +369,7 @@ class CoreService {
       await _platform.onAfterCoreStopped();
       await _killMihomoProcesses();
     } finally {
+      _activeMixedPortOverride = null;
       _manualStopping = false;
     }
   }
@@ -401,19 +426,21 @@ class CoreService {
   Future<void> _handleUnexpectedCoreExit(int code) async {
     if (_manualStopping || _isRestartingCore) return;
     final now = DateTime.now();
-    if (_lastRestartAttempt != null &&
-        now.difference(_lastRestartAttempt!) > const Duration(minutes: 2)) {
-      _restartAttempts = 0;
-    }
-    if (_restartAttempts < 2) {
-      _restartAttempts++;
+    final nextAttempt = _restartPolicy.nextAttemptCount(
+      currentAttempts: _restartAttempts,
+      lastAttempt: _lastRestartAttempt,
+      now: now,
+    );
+    if (_restartPolicy.canRestart(nextAttempt)) {
+      _restartAttempts = nextAttempt;
       _lastRestartAttempt = now;
       _isRestartingCore = true;
+      final backoff = _restartPolicy.delayForAttempt(nextAttempt);
       debugPrint(
-        "Mihomo завершился неожиданно (code=$code), мягкий перезапуск $_restartAttempts/2...",
+        'Mihomo завершился неожиданно (code=$code), перезапуск $_restartAttempts/${_restartPolicy.maxAttempts} через ${backoff.inMilliseconds}ms...',
       );
       try {
-        await Future.delayed(const Duration(milliseconds: 500));
+        await Future.delayed(backoff);
         if (!_manualStopping) {
           final restarted = await _startMihomoProcess();
           final postOk = restarted &&
@@ -422,7 +449,9 @@ class CoreService {
                 mixedPort: effectiveMixedPort,
               );
           if (postOk) {
-            debugPrint("Mihomo успешно перезапущен ($_restartAttempts/2)");
+            debugPrint(
+              'Mihomo успешно перезапущен ($_restartAttempts/${_restartPolicy.maxAttempts})',
+            );
             return;
           }
         }
