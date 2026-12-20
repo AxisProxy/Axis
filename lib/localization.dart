@@ -46,6 +46,9 @@ class AxisStrings {
   final String linksDetectedSuffix, serversImported, updateAllSubs, subsSyncedSummary, copyUrl;
   final String snippetDohDns, snippetPrependRules, snippetFilterInfo, snippetUrlTest;
   final String importYamlProfile, yamlContentHint, pickYamlFileBtn, yamlImportSuccess, yamlImportFailed, openDataFolder;
+  final String sessionHistoryTitle, historyEmpty, historySessions, historyDuration, historyTopServer;
+  final String presetGaming, presetBrowsers, presetMessengers, presetDevTools;
+  final String exportCustomServers, copyPlainLinks, copyBase64Bundle, bundleCopied;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -106,6 +109,9 @@ class AxisStrings {
     required this.linksDetectedSuffix, required this.serversImported, required this.updateAllSubs, required this.subsSyncedSummary, required this.copyUrl,
     required this.snippetDohDns, required this.snippetPrependRules, required this.snippetFilterInfo, required this.snippetUrlTest,
     required this.importYamlProfile, required this.yamlContentHint, required this.pickYamlFileBtn, required this.yamlImportSuccess, required this.yamlImportFailed, required this.openDataFolder,
+    required this.sessionHistoryTitle, required this.historyEmpty, required this.historySessions, required this.historyDuration, required this.historyTopServer,
+    required this.presetGaming, required this.presetBrowsers, required this.presetMessengers, required this.presetDevTools,
+    required this.exportCustomServers, required this.copyPlainLinks, required this.copyBase64Bundle, required this.bundleCopied,
   });
 
   static AxisStrings en = AxisStrings(
@@ -282,6 +288,19 @@ class AxisStrings {
     yamlImportSuccess: 'YAML profile imported',
     yamlImportFailed: 'Invalid Mihomo/Clash YAML profile',
     openDataFolder: 'Open data folder',
+    sessionHistoryTitle: 'Session history',
+    historyEmpty: 'No recorded sessions yet',
+    historySessions: 'Sessions',
+    historyDuration: 'Time',
+    historyTopServer: 'Top server',
+    presetGaming: 'Gaming',
+    presetBrowsers: 'Browsers',
+    presetMessengers: 'Messengers',
+    presetDevTools: 'Dev tools',
+    exportCustomServers: 'Export custom',
+    copyPlainLinks: 'Copy links',
+    copyBase64Bundle: 'Copy Base64 bundle',
+    bundleCopied: 'Bundle copied',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -459,6 +478,19 @@ class AxisStrings {
     yamlImportSuccess: 'YAML-профиль импортирован',
     yamlImportFailed: 'Некорректный YAML-профиль Mihomo/Clash',
     openDataFolder: 'Открыть папку данных',
+    sessionHistoryTitle: 'История сессий',
+    historyEmpty: 'Сессий пока нет',
+    historySessions: 'Сессий',
+    historyDuration: 'Время',
+    historyTopServer: 'Частый сервер',
+    presetGaming: 'Игры',
+    presetBrowsers: 'Браузеры',
+    presetMessengers: 'Мессенджеры',
+    presetDevTools: 'Разработка',
+    exportCustomServers: 'Экспорт своих',
+    copyPlainLinks: 'Копировать ссылки',
+    copyBase64Bundle: 'Копировать Base64',
+    bundleCopied: 'Пакет скопирован',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -635,6 +667,19 @@ class AxisStrings {
     yamlImportSuccess: 'YAML 配置已导入',
     yamlImportFailed: '无效的 Mihomo/Clash YAML 配置',
     openDataFolder: '打开数据目录',
+    sessionHistoryTitle: '会话历史',
+    historyEmpty: '暂无会话记录',
+    historySessions: '会话数',
+    historyDuration: '总时长',
+    historyTopServer: '常用节点',
+    presetGaming: '游戏',
+    presetBrowsers: '浏览器',
+    presetMessengers: '通讯',
+    presetDevTools: '开发工具',
+    exportCustomServers: '导出自建节点',
+    copyPlainLinks: '复制链接列表',
+    copyBase64Bundle: '复制 Base64 订阅',
+    bundleCopied: '已复制节点包',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {

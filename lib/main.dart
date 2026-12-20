@@ -21,6 +21,7 @@ import 'theme/m3_tokens.dart';
 import 'services/dns_presets.dart';
 import 'services/link_import_service.dart';
 import 'services/routing_rules_service.dart';
+import 'services/server_export_service.dart';
 import 'services/server_selection_service.dart';
 import 'widgets/axis_expressive.dart';
 import 'widgets/diagnostics_dialog.dart';
@@ -3452,6 +3453,88 @@ class _MainNavigationState extends State<MainNavigation>
     }
   }
 
+  void _showExportCustomServersDialog(List<ServerEntry> customServers) {
+    final exportable = ServerExportService.filterExportableServers(customServers);
+    if (exportable.isEmpty) return;
+    final plainText = ServerExportService.formatLinksAsText(exportable);
+    final base64Bundle = ServerExportService.encodeLinksAsBase64Bundle(exportable);
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: MdShape.extraLargeRadius),
+          title: Text('${s.exportCustomServers} (${exportable.length})'),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 180),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerLow,
+                    borderRadius: MdShape.mediumRadius,
+                    border: Border.all(
+                      color: cs.outlineVariant.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      plainText,
+                      style: TextStyle(
+                        fontFamily: _monoFontFamily,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.tonalIcon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: plainText));
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(s.bundleCopied)),
+                        );
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      label: Text(s.copyPlainLinks),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: base64Bundle));
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(s.bundleCopied)),
+                        );
+                      },
+                      icon: const Icon(Icons.code_rounded, size: 16),
+                      label: Text(s.copyBase64Bundle),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(s.ok),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _selectorGroupCard(
     MihomoSelectorGroup group,
     ColorScheme cs, {
@@ -3797,15 +3880,34 @@ class _MainNavigationState extends State<MainNavigation>
                                 count: filteredCustom.length,
                                 forceExpanded: query.isNotEmpty,
                                 childrenBuilder: (context) {
-                                  return List<Widget>.generate(
-                                    filteredCustom.length,
-                                    (index) => _proxyTile(
-                                      filteredCustom[index],
-                                      cs,
-                                      index: index,
-                                      totalCount: filteredCustom.length,
+                                  return [
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(bottom: 8),
+                                        child: TextButton.icon(
+                                          onPressed: () =>
+                                              _showExportCustomServersDialog(
+                                                filteredCustom,
+                                              ),
+                                          icon: const Icon(
+                                            Icons.ios_share_rounded,
+                                            size: 16,
+                                          ),
+                                          label: Text(s.exportCustomServers),
+                                        ),
+                                      ),
                                     ),
-                                  );
+                                    ...List<Widget>.generate(
+                                      filteredCustom.length,
+                                      (index) => _proxyTile(
+                                        filteredCustom[index],
+                                        cs,
+                                        index: index,
+                                        totalCount: filteredCustom.length,
+                                      ),
+                                    ),
+                                  ];
                                 },
                               ),
                           ],
