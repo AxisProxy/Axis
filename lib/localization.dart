@@ -41,6 +41,8 @@ class AxisStrings {
   final String diagnosticsRunCheck, diagnosticsReachable, diagnosticsAvg, diagnosticsViaProxy, diagnosticsDirect;
   final String reloadCoreConfig, coreConfigReloaded, coreConfigReloadFailed, configCopied, configNotGeneratedYet;
   final String fastestServer, fastestServerSelected, noReachableServers;
+  final String topAppsLabel, topHostsLabel, connectionDetails, copyHost, closeConnection, copyLogs, logsCopied;
+  final String quickRuleBypass, quickRuleProxy, quickRuleBlock, quickRuleBypassProcess, quickRuleAdded;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -96,6 +98,8 @@ class AxisStrings {
     required this.diagnosticsRunCheck, required this.diagnosticsReachable, required this.diagnosticsAvg, required this.diagnosticsViaProxy, required this.diagnosticsDirect,
     required this.reloadCoreConfig, required this.coreConfigReloaded, required this.coreConfigReloadFailed, required this.configCopied, required this.configNotGeneratedYet,
     required this.fastestServer, required this.fastestServerSelected, required this.noReachableServers,
+    required this.topAppsLabel, required this.topHostsLabel, required this.connectionDetails, required this.copyHost, required this.closeConnection, required this.copyLogs, required this.logsCopied,
+    required this.quickRuleBypass, required this.quickRuleProxy, required this.quickRuleBlock, required this.quickRuleBypassProcess, required this.quickRuleAdded,
   });
 
   static AxisStrings en = AxisStrings(
@@ -245,6 +249,18 @@ class AxisStrings {
     fastestServer: 'Fastest',
     fastestServerSelected: 'Selected fastest',
     noReachableServers: 'No reachable servers found',
+    topAppsLabel: 'Top apps',
+    topHostsLabel: 'Top hosts',
+    connectionDetails: 'Connection details',
+    copyHost: 'Copy host',
+    closeConnection: 'Close',
+    copyLogs: 'Copy logs',
+    logsCopied: 'Logs copied',
+    quickRuleBypass: 'Bypass (DIRECT)',
+    quickRuleProxy: 'Proxy',
+    quickRuleBlock: 'Block',
+    quickRuleBypassProcess: 'Bypass process',
+    quickRuleAdded: 'Rule added',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -395,6 +411,18 @@ class AxisStrings {
     fastestServer: 'Быстрый',
     fastestServerSelected: 'Выбран самый быстрый',
     noReachableServers: 'Доступные серверы не найдены',
+    topAppsLabel: 'Топ приложений',
+    topHostsLabel: 'Топ хостов',
+    connectionDetails: 'Детали соединения',
+    copyHost: 'Копировать хост',
+    closeConnection: 'Закрыть',
+    copyLogs: 'Копировать логи',
+    logsCopied: 'Логи скопированы',
+    quickRuleBypass: 'Напрямую (DIRECT)',
+    quickRuleProxy: 'Через прокси',
+    quickRuleBlock: 'Блокировать',
+    quickRuleBypassProcess: 'Исключить процесс',
+    quickRuleAdded: 'Правило добавлено',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -544,6 +572,18 @@ class AxisStrings {
     fastestServer: '最快',
     fastestServerSelected: '已选择最快节点',
     noReachableServers: '未找到可用节点',
+    topAppsLabel: '应用排行',
+    topHostsLabel: '域名排行',
+    connectionDetails: '连接详情',
+    copyHost: '复制主机',
+    closeConnection: '断开连接',
+    copyLogs: '复制日志',
+    logsCopied: '日志已复制',
+    quickRuleBypass: '直连 (DIRECT)',
+    quickRuleProxy: '走代理',
+    quickRuleBlock: '拦截',
+    quickRuleBypassProcess: '绕过该进程',
+    quickRuleAdded: '规则已添加',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {
