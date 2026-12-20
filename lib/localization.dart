@@ -45,6 +45,7 @@ class AxisStrings {
   final String quickRuleBypass, quickRuleProxy, quickRuleBlock, quickRuleBypassProcess, quickRuleAdded;
   final String linksDetectedSuffix, serversImported, updateAllSubs, subsSyncedSummary, copyUrl;
   final String snippetDohDns, snippetPrependRules, snippetFilterInfo, snippetUrlTest;
+  final String importYamlProfile, yamlContentHint, pickYamlFileBtn, yamlImportSuccess, yamlImportFailed, openDataFolder;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -104,6 +105,7 @@ class AxisStrings {
     required this.quickRuleBypass, required this.quickRuleProxy, required this.quickRuleBlock, required this.quickRuleBypassProcess, required this.quickRuleAdded,
     required this.linksDetectedSuffix, required this.serversImported, required this.updateAllSubs, required this.subsSyncedSummary, required this.copyUrl,
     required this.snippetDohDns, required this.snippetPrependRules, required this.snippetFilterInfo, required this.snippetUrlTest,
+    required this.importYamlProfile, required this.yamlContentHint, required this.pickYamlFileBtn, required this.yamlImportSuccess, required this.yamlImportFailed, required this.openDataFolder,
   });
 
   static AxisStrings en = AxisStrings(
@@ -274,6 +276,12 @@ class AxisStrings {
     snippetPrependRules: 'Prepend rules',
     snippetFilterInfo: 'Filter info nodes',
     snippetUrlTest: 'Auto URL-test',
+    importYamlProfile: 'Import YAML',
+    yamlContentHint: 'Paste Mihomo / Clash YAML profile content...',
+    pickYamlFileBtn: 'Choose file',
+    yamlImportSuccess: 'YAML profile imported',
+    yamlImportFailed: 'Invalid Mihomo/Clash YAML profile',
+    openDataFolder: 'Open data folder',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -445,6 +453,12 @@ class AxisStrings {
     snippetPrependRules: 'Добавить правила',
     snippetFilterInfo: 'Убрать инфо-узлы',
     snippetUrlTest: 'Авто URL-test',
+    importYamlProfile: 'Импорт YAML',
+    yamlContentHint: 'Вставьте содержимое профиля Mihomo / Clash YAML...',
+    pickYamlFileBtn: 'Выбрать файл',
+    yamlImportSuccess: 'YAML-профиль импортирован',
+    yamlImportFailed: 'Некорректный YAML-профиль Mihomo/Clash',
+    openDataFolder: 'Открыть папку данных',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -615,6 +629,12 @@ class AxisStrings {
     snippetPrependRules: '前置规则',
     snippetFilterInfo: '过滤信息节点',
     snippetUrlTest: '自动测速组',
+    importYamlProfile: '导入 YAML',
+    yamlContentHint: '粘贴 Mihomo / Clash YAML 配置内容...',
+    pickYamlFileBtn: '选择文件',
+    yamlImportSuccess: 'YAML 配置已导入',
+    yamlImportFailed: '无效的 Mihomo/Clash YAML 配置',
+    openDataFolder: '打开数据目录',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {

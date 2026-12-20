@@ -392,4 +392,36 @@ class WindowsAxisPlatform extends AxisPlatform {
       return null;
     }
   }
+
+  @override
+  Future<String?> pickYamlFile() async {
+    try {
+      final path = await _pickDialogPath(
+        "\$dlg = New-Object System.Windows.Forms.OpenFileDialog; "
+        "\$dlg.Filter = 'Mihomo YAML (*.yaml;*.yml)|*.yaml;*.yml|All files (*.*)|*.*'; "
+        "\$dlg.CheckFileExists = \$true;",
+      );
+      if (path == null) return null;
+      final file = File(path);
+      if (!await file.exists()) return null;
+      return await file.readAsString();
+    } catch (e) {
+      debugPrint('pickYamlFile failed: $e');
+      return null;
+    }
+  }
+
+  @override
+  bool get supportsOpenDataFolder => true;
+
+  @override
+  Future<bool> openDataFolder(String path) async {
+    try {
+      await Process.start('explorer.exe', [path], mode: ProcessStartMode.detached);
+      return true;
+    } catch (e) {
+      debugPrint('openDataFolder failed: $e');
+      return false;
+    }
+  }
 }

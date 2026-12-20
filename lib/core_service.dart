@@ -8,6 +8,7 @@ import 'package:yaml/yaml.dart';
 import 'package:flutter_js/flutter_js.dart';
 import 'app_paths.dart';
 import 'platform/axis_platform.dart';
+import 'services/yaml_profile_service.dart';
 
 class SubscriptionUpdateResult {
   final bool success;
@@ -1445,6 +1446,49 @@ $items''';
     await getServerEntries();
     return true;
   }
+
+  Future<SubscriptionUpdateResult> importLocalYamlProfile({
+    required String name,
+    required String yamlContent,
+  }) async {
+    final parsed = YamlProfileService.parse(yamlContent);
+    if (parsed == null) {
+      return const SubscriptionUpdateResult(success: false);
+    }
+    await _loadSubscriptions();
+    final trimmedName = name.trim();
+    final id = 'local_${DateTime.now().millisecondsSinceEpoch}';
+    final displayName = trimmedName.isNotEmpty ? trimmedName : 'Local YAML';
+    final record = <String, dynamic>{
+      'id': id,
+      'name': displayName,
+      'url': '',
+      'format': 'yaml',
+      'rawYaml': parsed.rawYaml,
+      'servers': parsed.servers,
+      'extensionScript': '',
+      'extensionScriptEnabled': true,
+      'lastUpdatedAt': DateTime.now().millisecondsSinceEpoch,
+    };
+    _subscriptions.add(record);
+    await _saveSubscriptions();
+    await getServerEntries();
+    return SubscriptionUpdateResult(
+      success: true,
+      subscriptionId: id,
+      subscriptionName: displayName,
+      serverCount: parsed.servers.length,
+    );
+  }
+
+  Future<bool> openDataFolder() async {
+    final dir = await AppPaths.dataDir();
+    return _platform.openDataFolder(dir.path);
+  }
+
+  Future<String?> pickYamlFile() => _platform.pickYamlFile();
+
+  bool get supportsOpenDataFolder => _platform.supportsOpenDataFolder;
 
   Future<SubscriptionUpdateResult> refreshSubscription(String id) async {
     await _loadSubscriptions();

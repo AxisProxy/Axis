@@ -1701,6 +1701,106 @@ class _MainNavigationState extends State<MainNavigation>
     linkCtrl.dispose();
   }
 
+  Future<void> _showImportYamlProfileDialog() async {
+    final nameCtrl = TextEditingController();
+    final yamlCtrl = TextEditingController();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: MdShape.extraLargeRadius),
+        title: Text(s.importYamlProfile),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: SizedBox(
+            width: double.maxFinite,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: InputDecoration(labelText: s.subscriptionName),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: yamlCtrl,
+                  minLines: 6,
+                  maxLines: 10,
+                  style: TextStyle(fontFamily: _monoFontFamily, fontSize: 12),
+                  decoration: InputDecoration(
+                    hintText: s.yamlContentHint,
+                    border: const OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      if (_coreService.supportsOpenDataFolder)
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final content = await _coreService.pickYamlFile();
+                            if (content != null && content.trim().isNotEmpty) {
+                              yamlCtrl.text = content;
+                            }
+                          },
+                          icon: const Icon(Icons.folder_open_rounded, size: 18),
+                          label: Text(s.pickYamlFileBtn),
+                        ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          final data = await Clipboard.getData(
+                            Clipboard.kTextPlain,
+                          );
+                          final text = data?.text ?? '';
+                          if (text.isNotEmpty) yamlCtrl.text = text;
+                        },
+                        icon: const Icon(Icons.content_paste_rounded, size: 18),
+                        label: Text(s.wizardPaste),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final result = await _coreService.importLocalYamlProfile(
+                name: nameCtrl.text.trim(),
+                yamlContent: yamlCtrl.text,
+              );
+              if (!ctx.mounted || !mounted) return;
+              Navigator.pop(ctx);
+              if (!result.success) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(s.yamlImportFailed)),
+                );
+                return;
+              }
+              setState(() => _reloadServersData());
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(s.yamlImportSuccess)),
+              );
+            },
+            child: Text(s.add),
+          ),
+        ],
+      ),
+    );
+    nameCtrl.dispose();
+    yamlCtrl.dispose();
+  }
+
   Future<void> _showAddSubscriptionDialog() async {
     final urlCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
@@ -3735,6 +3835,11 @@ class _MainNavigationState extends State<MainNavigation>
                   icon: const Icon(Icons.playlist_add),
                   label: Text(s.addSubscription),
                 ),
+                OutlinedButton.icon(
+                  onPressed: _showImportYamlProfileDialog,
+                  icon: const Icon(Icons.description_outlined, size: 18),
+                  label: Text(s.importYamlProfile),
+                ),
                 if (groups.length > 1)
                   FilledButton.tonalIcon(
                     onPressed: _isSyncingAllSubs
@@ -5457,6 +5562,12 @@ function main(config, profileName) {
                   icon: const Icon(Icons.download_rounded, size: 18),
                   label: Text(s.backupImport),
                 ),
+                if (_coreService.supportsOpenDataFolder)
+                  OutlinedButton.icon(
+                    onPressed: () => unawaited(_coreService.openDataFolder()),
+                    icon: const Icon(Icons.folder_open_rounded, size: 18),
+                    label: Text(s.openDataFolder),
+                  ),
               ],
             ),
           ],

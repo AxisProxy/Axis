@@ -92,6 +92,15 @@ abstract class AxisPlatform {
   /// Открывает системный диалог выбора файла резервной копии и возвращает содержимое.
   Future<String?> pickBackupFile() async => null;
 
+  /// Открывает системный диалог выбора локального YAML-профиля.
+  Future<String?> pickYamlFile() async => null;
+
+  /// Поддерживает ли платформа открытие папки с данными приложения.
+  bool get supportsOpenDataFolder => false;
+
+  /// Открывает папку с данными приложения в системном проводнике.
+  Future<bool> openDataFolder(String path) async => false;
+
   /// Список установленных приложений (Android) или запущенных процессов (Windows).
   Future<List<SplitTunnelEntry>> listSplitTunnelEntries() async => const [];
 
