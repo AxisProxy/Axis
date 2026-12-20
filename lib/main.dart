@@ -19,6 +19,7 @@ import 'platform/axis_platform.dart';
 import 'theme/m3_theme.dart';
 import 'theme/m3_tokens.dart';
 import 'services/dns_presets.dart';
+import 'services/server_selection_service.dart';
 import 'widgets/axis_expressive.dart';
 import 'widgets/diagnostics_dialog.dart';
 import 'widgets/routing_rules_dialog.dart';
@@ -527,6 +528,7 @@ class _MainNavigationState extends State<MainNavigation>
   DateTime? _connectedSince;
   bool _isPingingAll = false;
   bool _isPingingSingle = false;
+  bool _isSelectingFastest = false;
   bool _sortByPing = false;
   bool _showFavoritesOnly = false;
   final ValueNotifier<bool> _ipHoveredNotifier = ValueNotifier<bool>(false);
@@ -1227,6 +1229,87 @@ class _MainNavigationState extends State<MainNavigation>
     });
   }
 
+  Future<void> _selectFastestServer() async {
+    if (_isSelectingFastest) return;
+    setState(() => _isSelectingFastest = true);
+    try {
+      final selectors = await _coreService.getSelectors();
+      final primaryGroup = selectors.cast<MihomoSelectorGroup?>().firstWhere(
+        (g) => g != null && g.isSelectable,
+        orElse: () => null,
+      );
+
+      final List<String> candidates;
+      if (primaryGroup != null) {
+        candidates = primaryGroup.all
+            .where(ServerSelectionService.isSelectableNode)
+            .toList();
+      } else {
+        final entries = await _coreService.getServerEntries();
+        candidates = entries.map((e) => e.name).toList();
+      }
+
+      if (candidates.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.noReachableServers)),
+        );
+        return;
+      }
+
+      var best = ServerSelectionService.pickFastestServer(
+        candidates,
+        _pingByServer,
+      );
+      if (best == null) {
+        final delays = primaryGroup != null
+            ? await _coreService.testSelectorGroupDelays(
+                primaryGroup,
+                _pingMode,
+              )
+            : await _coreService.pingAllServers(_pingMode);
+        if (!mounted) return;
+        setState(() {
+          _pingByServer = {..._pingByServer, ...delays};
+        });
+        best = ServerSelectionService.pickFastestServer(
+          candidates,
+          _pingByServer,
+        );
+      }
+
+      if (!mounted) return;
+      if (best == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.noReachableServers)),
+        );
+        return;
+      }
+
+      final bestMs = _pingByServer[best];
+      if (primaryGroup != null) {
+        await _selectInSelector(primaryGroup, best);
+      } else {
+        final ok = await _coreService.selectServer(best);
+        if (!mounted || !ok) return;
+        setState(() => _selectedServer = best);
+        _emitConfigChange({...widget.config, 'selectedServer': best});
+        if (_isConnected) {
+          unawaited(_coreService.updateActiveServer(best));
+          unawaited(_refreshPublicIp(previousIp: _ipInfo.ip, attempts: 6));
+        }
+      }
+      if (!mounted) return;
+      final label = _displayServerNameFromRaw(best);
+      final msg = bestMs != null && bestMs > 0
+          ? '${s.fastestServerSelected}: $label ($bestMs ms)'
+          : '${s.fastestServerSelected}: $label';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } finally {
+      if (mounted) setState(() => _isSelectingFastest = false);
+    }
+  }
+
   Future<void> _showQuickServerSheet() async {
     final selectors = await _coreService.getSelectors();
     if (!mounted) return;
@@ -1278,6 +1361,16 @@ class _MainNavigationState extends State<MainNavigation>
                             ),
                         ],
                       ),
+                    ),
+                    TextButton.icon(
+                      onPressed: _isSelectingFastest
+                          ? null
+                          : () {
+                              Navigator.pop(ctx);
+                              unawaited(_selectFastestServer());
+                            },
+                      icon: const Icon(Icons.bolt_rounded, size: 18),
+                      label: Text(s.fastestServer),
                     ),
                     TextButton.icon(
                       onPressed: () {
@@ -3289,6 +3382,23 @@ class _MainNavigationState extends State<MainNavigation>
                           onPressed: _isPingingAll ? null : _pingAllServers,
                         ),
                         AxisConnectedButtonItem(
+                          leading: _isSelectingFastest
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : null,
+                          icon: _isSelectingFastest ? null : Icons.bolt_rounded,
+                          label: s.fastestServer,
+                          showLabel: !compactToolbar,
+                          onPressed: _isSelectingFastest
+                              ? null
+                              : _selectFastestServer,
+                        ),
+                        AxisConnectedButtonItem(
                           icon: _sortByPing ? Icons.sort : Icons.sort_by_alpha,
                           label: s.sortByPing,
                           showLabel: !compactToolbar,
@@ -3979,6 +4089,7 @@ function main(config, profileName) {
       ),
       title: _displayServerName(entry),
       subtitle: _proxyTypeFromLink(entry.link),
+      badge: ServerSelectionService.extractProtocolBadge(entry.link),
       pingMs: pingMs,
       timedOutLabel: s.timedOut,
       isFavorite: isFavorite,

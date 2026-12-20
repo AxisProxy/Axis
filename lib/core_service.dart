@@ -2496,6 +2496,38 @@ $items''';
     }
   }
 
+  Future<Map<String, int?>> testSelectorGroupDelays(
+    MihomoSelectorGroup group,
+    String pingMode,
+  ) async {
+    const builtIns = {'DIRECT', 'REJECT', 'COMPATIBLE', 'PASS'};
+    final candidates = group.all
+        .where((n) => !builtIns.contains(n.trim().toUpperCase()))
+        .toList();
+    final results = <String, int?>{};
+    final yamlEndpoints = isRunning ? null : _extractYamlProxyEndpoints();
+    const batchSize = 6;
+    for (var i = 0; i < candidates.length; i += batchSize) {
+      final batch = candidates.skip(i).take(batchSize).toList();
+      final entries = await Future.wait(
+        batch.map((node) async {
+          final ms = isRunning
+              ? await testProxyDelay(node)
+              : await pingServer(
+                  node,
+                  pingMode,
+                  yamlEndpoints: yamlEndpoints,
+                );
+          return MapEntry(node, ms);
+        }),
+      );
+      for (final entry in entries) {
+        results[entry.key] = entry.value;
+      }
+    }
+    return results;
+  }
+
   /// Замеряет задержку узла через Mihomo external-controller (при запущенном ядре).
   Future<int?> testProxyDelay(String proxyName) async {
     if (!isRunning) return null;

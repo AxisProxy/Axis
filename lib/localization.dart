@@ -40,6 +40,7 @@ class AxisStrings {
   final String diagnosticsTitle, diagnosticsDesc, diagnosticsConnectivityTab, diagnosticsConfigTab;
   final String diagnosticsRunCheck, diagnosticsReachable, diagnosticsAvg, diagnosticsViaProxy, diagnosticsDirect;
   final String reloadCoreConfig, coreConfigReloaded, coreConfigReloadFailed, configCopied, configNotGeneratedYet;
+  final String fastestServer, fastestServerSelected, noReachableServers;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -94,6 +95,7 @@ class AxisStrings {
     required this.diagnosticsTitle, required this.diagnosticsDesc, required this.diagnosticsConnectivityTab, required this.diagnosticsConfigTab,
     required this.diagnosticsRunCheck, required this.diagnosticsReachable, required this.diagnosticsAvg, required this.diagnosticsViaProxy, required this.diagnosticsDirect,
     required this.reloadCoreConfig, required this.coreConfigReloaded, required this.coreConfigReloadFailed, required this.configCopied, required this.configNotGeneratedYet,
+    required this.fastestServer, required this.fastestServerSelected, required this.noReachableServers,
   });
 
   static AxisStrings en = AxisStrings(
@@ -240,6 +242,9 @@ class AxisStrings {
     coreConfigReloadFailed: 'Failed to reload core configuration',
     configCopied: 'config.yaml copied',
     configNotGeneratedYet: 'config.yaml has not been generated yet. Connect once to generate it.',
+    fastestServer: 'Fastest',
+    fastestServerSelected: 'Selected fastest',
+    noReachableServers: 'No reachable servers found',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -387,6 +392,9 @@ class AxisStrings {
     coreConfigReloadFailed: 'Не удалось перезагрузить конфиг',
     configCopied: 'config.yaml скопирован',
     configNotGeneratedYet: 'Файл config.yaml ещё не создан. Подключитесь один раз, чтобы сгенерировать его.',
+    fastestServer: 'Быстрый',
+    fastestServerSelected: 'Выбран самый быстрый',
+    noReachableServers: 'Доступные серверы не найдены',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -533,6 +541,9 @@ class AxisStrings {
     coreConfigReloadFailed: '重载配置失败',
     configCopied: '已复制 config.yaml',
     configNotGeneratedYet: '尚未生成 config.yaml，请先连接一次。',
+    fastestServer: '最快',
+    fastestServerSelected: '已选择最快节点',
+    noReachableServers: '未找到可用节点',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {

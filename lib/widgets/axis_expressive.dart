@@ -1111,6 +1111,7 @@ class AxisSegmentedServerTile extends StatelessWidget {
   final Widget leading;
   final String title;
   final String? subtitle;
+  final String? badge;
   final int? pingMs;
   final String timedOutLabel;
   final bool isFavorite;
@@ -1126,6 +1127,7 @@ class AxisSegmentedServerTile extends StatelessWidget {
     required this.leading,
     required this.title,
     this.subtitle,
+    this.badge,
     this.pingMs,
     this.timedOutLabel = 'Timeout',
     required this.isFavorite,
@@ -1197,14 +1199,45 @@ class AxisSegmentedServerTile extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: (selected
-                                    ? textTheme.emphasizedTitleSmall
-                                    : textTheme.titleSmall)
-                                ?.copyWith(color: titleColor),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: (selected
+                                          ? textTheme.emphasizedTitleSmall
+                                          : textTheme.titleSmall)
+                                      ?.copyWith(color: titleColor),
+                                ),
+                              ),
+                              if (badge != null && badge!.isNotEmpty) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? cs.primary.withValues(alpha: 0.14)
+                                        : cs.surfaceContainerHighest,
+                                    borderRadius: MdShape.fullRadius,
+                                  ),
+                                  child: Text(
+                                    badge!,
+                                    style: textTheme.labelSmall?.copyWith(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: selected
+                                          ? cs.primary
+                                          : cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                           if (subtitle != null && subtitle!.isNotEmpty) ...[
                             const SizedBox(height: 2),
