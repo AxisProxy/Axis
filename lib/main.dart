@@ -25,6 +25,7 @@ import 'services/server_selection_service.dart';
 import 'widgets/axis_expressive.dart';
 import 'widgets/diagnostics_dialog.dart';
 import 'widgets/live_monitor_dialog.dart';
+import 'widgets/ping_health_strip.dart';
 import 'widgets/routing_rules_dialog.dart';
 
 bool _cliStartMinimized = false;
@@ -3707,6 +3708,10 @@ class _MainNavigationState extends State<MainNavigation>
                     );
                   },
                 ),
+                if (_pingByServer.values.any((v) => v != null)) ...[
+                  const SizedBox(height: MdSpacing.xs + 2),
+                  AxisPingHealthStrip(pingByServer: _pingByServer),
+                ],
               ],
             ),
           ),
