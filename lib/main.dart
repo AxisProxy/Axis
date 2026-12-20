@@ -19,11 +19,14 @@ import 'platform/axis_platform.dart';
 import 'theme/m3_theme.dart';
 import 'theme/m3_tokens.dart';
 import 'services/dns_presets.dart';
+import 'services/latency_history_service.dart';
 import 'services/link_import_service.dart';
 import 'services/routing_rules_service.dart';
 import 'services/server_export_service.dart';
+import 'services/server_name_parser.dart';
 import 'services/server_selection_service.dart';
 import 'services/subscription_health_service.dart';
+import 'services/subscription_sort_service.dart';
 import 'widgets/axis_expressive.dart';
 import 'widgets/diagnostics_dialog.dart';
 import 'widgets/live_monitor_dialog.dart';
@@ -83,6 +86,7 @@ class _AxisAppState extends State<AxisApp> {
   bool _allowLan = false;
   bool _ipv6 = false;
   int _mixedPort = 2080;
+  String _logLevel = 'info';
   String _splitTunnelMode = 'off';
   List<String> _splitTunnelItems = [];
   String? _activeSubscriptionId;
@@ -151,6 +155,7 @@ class _AxisAppState extends State<AxisApp> {
           _ipv6 = data['ipv6'] == true;
           final rawPort = (data['mixedPort'] as num?)?.toInt() ?? 2080;
           _mixedPort = (rawPort >= 1024 && rawPort <= 65535) ? rawPort : 2080;
+          _logLevel = CoreService.normalizeLogLevel(data['logLevel']?.toString());
           _splitTunnelMode = (data['splitTunnelMode'] ?? 'off').toString();
           _splitTunnelItems = List<String>.from(data['splitTunnelItems'] ?? []);
           _activeSubscriptionId = data['activeSubscriptionId'];
@@ -201,6 +206,7 @@ class _AxisAppState extends State<AxisApp> {
         'allowLan': _allowLan,
         'ipv6': _ipv6,
         'mixedPort': _mixedPort,
+        'logLevel': _logLevel,
         'splitTunnelMode': _splitTunnelMode,
         'splitTunnelItems': _splitTunnelItems,
         'activeSubscriptionId': _activeSubscriptionId,
@@ -308,6 +314,7 @@ class _AxisAppState extends State<AxisApp> {
           'allowLan': _allowLan,
           'ipv6': _ipv6,
           'mixedPort': _mixedPort,
+          'logLevel': _logLevel,
           'splitTunnelMode': _splitTunnelMode,
           'splitTunnelItems': _splitTunnelItems,
           'activeSubscriptionId': _activeSubscriptionId,
@@ -363,6 +370,11 @@ class _AxisAppState extends State<AxisApp> {
               if (rawPort != null && rawPort >= 1024 && rawPort <= 65535) {
                 _mixedPort = rawPort;
               }
+            }
+            if (newConfig.containsKey('logLevel')) {
+              _logLevel = CoreService.normalizeLogLevel(
+                newConfig['logLevel']?.toString(),
+              );
             }
             _splitTunnelMode =
                 (newConfig['splitTunnelMode'] ?? _splitTunnelMode).toString();
@@ -536,9 +548,13 @@ class _MainNavigationState extends State<MainNavigation>
   bool _isPingingSingle = false;
   bool _isSelectingFastest = false;
   bool _isSyncingAllSubs = false;
+  SubscriptionSortMode _subscriptionSortMode = SubscriptionSortMode.updated;
+  final TextEditingController _profileSearchController = TextEditingController();
   bool _sortByPing = false;
   bool _showFavoritesOnly = false;
   PingHealthFilter _pingHealthFilter = PingHealthFilter.all;
+  String? _selectedProtocolFilter;
+  final LatencyHistoryTracker _latencyTracker = LatencyHistoryTracker();
   final ValueNotifier<bool> _ipHoveredNotifier = ValueNotifier<bool>(false);
   final TextEditingController _proxySearchController = TextEditingController();
   final ValueNotifier<String> _proxySearchNotifier = ValueNotifier<String>('');
@@ -613,6 +629,7 @@ class _MainNavigationState extends State<MainNavigation>
     bool? allowLan,
     bool? ipv6,
     int? mixedPort,
+    String? logLevel,
     String? splitTunnelMode,
     List<String>? splitTunnelItems,
   }) {
@@ -632,6 +649,9 @@ class _MainNavigationState extends State<MainNavigation>
       allowLan: allowLan ?? (widget.config['allowLan'] == true),
       ipv6: ipv6 ?? (widget.config['ipv6'] == true),
       mixedPort: safePort,
+      logLevel: CoreService.normalizeLogLevel(
+        logLevel ?? widget.config['logLevel']?.toString(),
+      ),
       splitTunnelMode:
           splitTunnelMode ??
           (widget.config['splitTunnelMode'] ?? 'off').toString(),
@@ -736,6 +756,7 @@ class _MainNavigationState extends State<MainNavigation>
     _ipHoveredNotifier.dispose();
     _selectedIndexNotifier.dispose();
     _proxySearchController.dispose();
+    _profileSearchController.dispose();
     _proxySearchNotifier.dispose();
     _dnsPrimaryController.dispose();
     _dnsSecondaryController.dispose();
@@ -1221,6 +1242,7 @@ class _MainNavigationState extends State<MainNavigation>
     if (!mounted) return;
     setState(() {
       _pingByServer = results;
+      _latencyTracker.recordAll(results);
       _isPingingAll = false;
     });
   }
@@ -1233,6 +1255,7 @@ class _MainNavigationState extends State<MainNavigation>
     if (!mounted) return;
     setState(() {
       _pingByServer[target] = ms;
+      _latencyTracker.record(target, ms);
       _isPingingSingle = false;
     });
   }
@@ -1500,56 +1523,14 @@ class _MainNavigationState extends State<MainNavigation>
     return _decodeDisplayName(entry.name);
   }
 
-  String _displayServerNameFromRaw(String raw) {
-    final name = _decodeDisplayName(raw);
-    // Strip leading regional-indicator flag emoji if present so Windows
-    // doesn't render broken 2-letter fallback glyphs alongside the vector flag.
-    final runes = name.runes.toList();
-    if (runes.length >= 2 &&
-        runes[0] >= 0x1F1E6 &&
-        runes[0] <= 0x1F1FF &&
-        runes[1] >= 0x1F1E6 &&
-        runes[1] <= 0x1F1FF) {
-      final rest = String.fromCharCodes(runes.sublist(2)).trim();
-      if (rest.isNotEmpty) return rest;
-    }
-    final match = RegExp(
-      r'^[\[\(]?([A-Za-z]{2})[\]\)]?[\s\-_|:]+(.+)$',
-    ).firstMatch(name);
-    if (match != null) {
-      final rest = (match.group(2) ?? '').trim();
-      if (rest.isNotEmpty) return rest;
-    }
-    return name;
-  }
+  String _displayServerNameFromRaw(String raw) =>
+      ServerNameParser.stripCountryPrefix(raw);
 
-  String _decodeDisplayName(String value) {
-    final trimmed = value.trim();
-    if (!trimmed.contains('%')) return trimmed;
-    try {
-      return Uri.decodeComponent(trimmed);
-    } catch (_) {
-      return trimmed;
-    }
-  }
+  String _decodeDisplayName(String value) =>
+      ServerNameParser.decodeDisplayName(value);
 
-  String? _displayCountryCodeFromRaw(String raw) {
-    final decoded = _decodeDisplayName(raw);
-    final runes = decoded.runes.toList();
-    for (var i = 0; i + 1 < runes.length; i++) {
-      final a = runes[i];
-      final b = runes[i + 1];
-      if (a >= 0x1F1E6 && a <= 0x1F1FF && b >= 0x1F1E6 && b <= 0x1F1FF) {
-        final c1 = String.fromCharCode('A'.codeUnitAt(0) + (a - 0x1F1E6));
-        final c2 = String.fromCharCode('A'.codeUnitAt(0) + (b - 0x1F1E6));
-        return '$c1$c2';
-      }
-    }
-    final match = RegExp(
-      r'^[\[\(]?([A-Za-z]{2})[\]\)]?[\s\-_|:]+',
-    ).firstMatch(decoded);
-    return match?.group(1)?.toUpperCase();
-  }
+  String? _displayCountryCodeFromRaw(String raw) =>
+      ServerNameParser.extractCountryCode(raw);
 
   String _proxyTypeFromLink(String link) {
     final trimmed = link.trim();
@@ -3938,13 +3919,53 @@ class _MainNavigationState extends State<MainNavigation>
                 ),
                 if (_pingByServer.values.any((v) => v != null)) ...[
                   const SizedBox(height: MdSpacing.xs + 2),
-                  AxisPingHealthStrip(
-                    pingByServer: _pingByServer,
-                    selectedFilter: _pingHealthFilter,
-                    onFilterChanged: (filter) =>
-                        setState(() => _pingHealthFilter = filter),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: AxisPingHealthStrip(
+                          pingByServer: _pingByServer,
+                          selectedFilter: _pingHealthFilter,
+                          onFilterChanged: (filter) =>
+                              setState(() => _pingHealthFilter = filter),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        tooltip: s.clearPings,
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 18,
+                        onPressed: () {
+                          setState(() {
+                            _pingByServer = {};
+                            _latencyTracker.clear();
+                            _pingHealthFilter = PingHealthFilter.all;
+                          });
+                        },
+                        icon: const Icon(Icons.clear_all_rounded),
+                      ),
+                    ],
                   ),
                 ],
+                if (_showFavoritesOnly ||
+                    _pingHealthFilter != PingHealthFilter.all ||
+                    _selectedProtocolFilter != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        avatar: const Icon(Icons.filter_alt_off_rounded, size: 16),
+                        label: Text(s.resetFilters),
+                        onPressed: () => setState(() {
+                          _showFavoritesOnly = false;
+                          _pingHealthFilter = PingHealthFilter.all;
+                          _selectedProtocolFilter = null;
+                        }),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -3995,9 +4016,20 @@ class _MainNavigationState extends State<MainNavigation>
                             ),
                           );
                         }
+                        final availableProtocols =
+                            ProtocolFilterHelper.availableProtocols(
+                              customList.map((e) => e.link),
+                            );
                         final filteredCustom = customList.where((e) {
                           if (_showFavoritesOnly &&
                               !favorites.contains(e.name)) {
+                            return false;
+                          }
+                          if (_selectedProtocolFilter != null &&
+                              !ProtocolFilterHelper.matches(
+                                e.link,
+                                _selectedProtocolFilter,
+                              )) {
                             return false;
                           }
                           if (_pingHealthFilter != PingHealthFilter.all &&
@@ -4038,11 +4070,29 @@ class _MainNavigationState extends State<MainNavigation>
                                 forceExpanded: query.isNotEmpty,
                                 childrenBuilder: (context) {
                                   return [
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(bottom: 8),
-                                        child: TextButton.icon(
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      alignment: WrapAlignment.spaceBetween,
+                                      children: [
+                                        if (availableProtocols.length >= 2)
+                                          ...availableProtocols.map((proto) {
+                                            final sel =
+                                                _selectedProtocolFilter == proto;
+                                            return FilterChip(
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              label: Text(proto),
+                                              selected: sel,
+                                              onSelected: (_) => setState(() {
+                                                _selectedProtocolFilter =
+                                                    sel ? null : proto;
+                                              }),
+                                            );
+                                          }),
+                                        TextButton.icon(
                                           onPressed: () =>
                                               _showExportCustomServersDialog(
                                                 filteredCustom,
@@ -4053,8 +4103,9 @@ class _MainNavigationState extends State<MainNavigation>
                                           ),
                                           label: Text(s.exportCustomServers),
                                         ),
-                                      ),
+                                      ],
                                     ),
+                                    const SizedBox(height: 6),
                                     ...List<Widget>.generate(
                                       filteredCustom.length,
                                       (index) => _proxyTile(
@@ -4084,40 +4135,117 @@ class _MainNavigationState extends State<MainNavigation>
   Widget _profiles(ColorScheme cs) => FutureBuilder<List<SubscriptionGroup>>(
     future: _subscriptionsFuture,
     builder: (context, snap) {
-      final groups = snap.data ?? const <SubscriptionGroup>[];
-      final activeId = _coreService.activeSubscriptionId ?? (groups.isNotEmpty ? groups.first.id : null);
+      final rawGroups = snap.data ?? const <SubscriptionGroup>[];
+      final filteredGroups = SubscriptionSortService.filterByQuery(
+        rawGroups,
+        _profileSearchController.text,
+      );
+      final groups = SubscriptionSortService.sort(
+        filteredGroups,
+        _subscriptionSortMode,
+      );
+      final totalServersCount = SubscriptionSortService.totalServers(rawGroups);
+      final activeId = _coreService.activeSubscriptionId ?? (rawGroups.isNotEmpty ? rawGroups.first.id : null);
       return Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(16),
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 8,
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                FilledButton.icon(
-                  onPressed: _showAddSubscriptionDialog,
-                  icon: const Icon(Icons.playlist_add),
-                  label: Text(s.addSubscription),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: _showAddSubscriptionDialog,
+                      icon: const Icon(Icons.playlist_add),
+                      label: Text(s.addSubscription),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _showImportYamlProfileDialog,
+                      icon: const Icon(Icons.description_outlined, size: 18),
+                      label: Text(s.importYamlProfile),
+                    ),
+                    if (rawGroups.length > 1)
+                      FilledButton.tonalIcon(
+                        onPressed: _isSyncingAllSubs
+                            ? null
+                            : () => _refreshAllSubscriptions(rawGroups),
+                        icon: _isSyncingAllSubs
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.sync_rounded, size: 18),
+                        label: Text(s.updateAllSubs),
+                      ),
+                  ],
                 ),
-                OutlinedButton.icon(
-                  onPressed: _showImportYamlProfileDialog,
-                  icon: const Icon(Icons.description_outlined, size: 18),
-                  label: Text(s.importYamlProfile),
-                ),
-                if (groups.length > 1)
-                  FilledButton.tonalIcon(
-                    onPressed: _isSyncingAllSubs
-                        ? null
-                        : () => _refreshAllSubscriptions(groups),
-                    icon: _isSyncingAllSubs
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.sync_rounded, size: 18),
-                    label: Text(s.updateAllSubs),
+                if (rawGroups.length > 1) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _profileSearchController,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            hintText: s.splitTunnelSearchHint,
+                            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                            suffixIcon: _profileSearchController.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear_rounded, size: 16),
+                                    onPressed: () {
+                                      _profileSearchController.clear();
+                                      setState(() {});
+                                    },
+                                  )
+                                : null,
+                            isDense: true,
+                            border: const OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      PopupMenuButton<SubscriptionSortMode>(
+                        tooltip: s.sortByPing,
+                        initialValue: _subscriptionSortMode,
+                        onSelected: (mode) =>
+                            setState(() => _subscriptionSortMode = mode),
+                        icon: const Icon(Icons.sort_rounded),
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: SubscriptionSortMode.updated,
+                            child: Text(s.subUpdatedPrefix),
+                          ),
+                          PopupMenuItem(
+                            value: SubscriptionSortMode.name,
+                            child: Text(s.name),
+                          ),
+                          PopupMenuItem(
+                            value: SubscriptionSortMode.servers,
+                            child: Text(s.proxiesCount),
+                          ),
+                          PopupMenuItem(
+                            value: SubscriptionSortMode.remainingQuota,
+                            child: Text(s.trafficLabel),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '$totalServersCount',
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
+                ],
               ],
             ),
           ),
@@ -4825,7 +4953,23 @@ function main(config, profileName) {
             title: Text(s.exportServer),
           ),
         ),
-        if (entry.source == 'custom')
+        PopupMenuItem(
+          value: 'copy_name',
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.copy_rounded),
+            title: Text(s.copyServerName),
+          ),
+        ),
+        if (entry.source == 'custom') ...[
+          PopupMenuItem(
+            value: 'duplicate',
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.control_point_duplicate_rounded),
+              title: Text(s.duplicateServer),
+            ),
+          ),
           PopupMenuItem(
             value: 'rename',
             child: ListTile(
@@ -4834,6 +4978,7 @@ function main(config, profileName) {
               title: Text(s.renameSubscription),
             ),
           ),
+        ],
         PopupMenuItem(
           value: 'delete',
           child: ListTile(
@@ -4847,6 +4992,25 @@ function main(config, profileName) {
     if (!mounted) return;
     if (selected == 'export') {
       _showServerExportDialog(entry);
+    } else if (selected == 'copy_name') {
+      Clipboard.setData(ClipboardData(text: _displayServerName(entry)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.linkCopied)),
+      );
+    } else if (selected == 'duplicate') {
+      if (entry.source == 'custom' && entry.link.trim().isNotEmpty) {
+        final ok = await _coreService.addCustomServer(
+          name: '${entry.name} (copy)',
+          link: entry.link,
+        );
+        if (!mounted) return;
+        if (ok) {
+          setState(() => _reloadServersData());
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(s.serverDuplicated)),
+          );
+        }
+      }
     } else if (selected == 'rename') {
       if (entry.source == 'custom') {
         await _showRenameCustomServerDialog(entry);
@@ -6323,6 +6487,36 @@ function main(config, profileName) {
                 ),
               ],
             ],
+            const Divider(height: 24),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.bug_report_outlined),
+              title: Text(
+                s.coreLogLevelLabel,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              trailing: DropdownButton<String>(
+                value: CoreService.normalizeLogLevel(
+                  widget.config['logLevel']?.toString(),
+                ),
+                underline: const SizedBox.shrink(),
+                borderRadius: BorderRadius.circular(14),
+                items: CoreService.supportedLogLevels
+                    .map(
+                      (lvl) => DropdownMenuItem(
+                        value: lvl,
+                        child: Text(lvl.toUpperCase()),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v == null) return;
+                  _coreService.applySettings(_buildCoreSettings(logLevel: v));
+                  _emitConfigChange({...widget.config, 'logLevel': v});
+                  _settingsPageRefresh?.call();
+                },
+              ),
+            ),
           ],
         ),
       ),
