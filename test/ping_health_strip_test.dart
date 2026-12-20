@@ -45,6 +45,49 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('PingHealthSummary.matches filters latency buckets accurately', () {
+    expect(PingHealthSummary.matches(50, PingHealthFilter.fast), isTrue);
+    expect(PingHealthSummary.matches(150, PingHealthFilter.fast), isFalse);
+    expect(PingHealthSummary.matches(200, PingHealthFilter.medium), isTrue);
+    expect(PingHealthSummary.matches(350, PingHealthFilter.slow), isTrue);
+    expect(PingHealthSummary.matches(0, PingHealthFilter.offline), isTrue);
+    expect(PingHealthSummary.matches(null, PingHealthFilter.fast), isFalse);
+    expect(PingHealthSummary.matches(null, PingHealthFilter.all), isTrue);
+  });
+
+  testWidgets('toggling chip calls onFilterChanged and clears when tapped again', (tester) async {
+    PingHealthFilter selected = PingHealthFilter.all;
+    await tester.pumpWidget(
+      StatefulBuilder(
+        builder: (context, setState) {
+          return MaterialApp(
+            theme: ThemeData(
+              useMaterial3: true,
+              colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
+            ),
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: AxisPingHealthStrip(
+                  pingByServer: const {'a': 50, 'b': 220},
+                  selectedFilter: selected,
+                  onFilterChanged: (next) => setState(() => selected = next),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    await tester.tap(find.text('1 <150ms'));
+    await tester.pump();
+    expect(selected, PingHealthFilter.fast);
+
+    await tester.tap(find.text('1 <150ms'));
+    await tester.pump();
+    expect(selected, PingHealthFilter.all);
+  });
+
   testWidgets('hides strip when map is empty or only nulls', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

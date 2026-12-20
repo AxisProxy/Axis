@@ -538,6 +538,7 @@ class _MainNavigationState extends State<MainNavigation>
   bool _isSyncingAllSubs = false;
   bool _sortByPing = false;
   bool _showFavoritesOnly = false;
+  PingHealthFilter _pingHealthFilter = PingHealthFilter.all;
   final ValueNotifier<bool> _ipHoveredNotifier = ValueNotifier<bool>(false);
   final TextEditingController _proxySearchController = TextEditingController();
   final ValueNotifier<String> _proxySearchNotifier = ValueNotifier<String>('');
@@ -3607,6 +3608,11 @@ class _MainNavigationState extends State<MainNavigation>
     if (_showFavoritesOnly) {
       nodes.retainWhere((n) => favorites.contains(n));
     }
+    if (_pingHealthFilter != PingHealthFilter.all) {
+      nodes.retainWhere(
+        (n) => PingHealthSummary.matches(_pingByServer[n], _pingHealthFilter),
+      );
+    }
     if (query.isNotEmpty) {
       nodes.retainWhere(
         (n) =>
@@ -3855,7 +3861,12 @@ class _MainNavigationState extends State<MainNavigation>
                 ),
                 if (_pingByServer.values.any((v) => v != null)) ...[
                   const SizedBox(height: MdSpacing.xs + 2),
-                  AxisPingHealthStrip(pingByServer: _pingByServer),
+                  AxisPingHealthStrip(
+                    pingByServer: _pingByServer,
+                    selectedFilter: _pingHealthFilter,
+                    onFilterChanged: (filter) =>
+                        setState(() => _pingHealthFilter = filter),
+                  ),
                 ],
               ],
             ),
@@ -3910,6 +3921,13 @@ class _MainNavigationState extends State<MainNavigation>
                         final filteredCustom = customList.where((e) {
                           if (_showFavoritesOnly &&
                               !favorites.contains(e.name)) {
+                            return false;
+                          }
+                          if (_pingHealthFilter != PingHealthFilter.all &&
+                              !PingHealthSummary.matches(
+                                _pingByServer[e.name],
+                                _pingHealthFilter,
+                              )) {
                             return false;
                           }
                           if (query.isNotEmpty &&
