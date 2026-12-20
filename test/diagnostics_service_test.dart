@@ -91,4 +91,39 @@ dns:
       expect(lines.first, 'dns:');
     });
   });
+
+  group('DiagnosticsService.buildReport', () {
+    test('builds readable markdown report with probe results', () {
+      final report = DiagnosticsService.buildReport(
+        platform: 'windows',
+        isConnected: true,
+        proxyMode: 'TUN',
+        routingMode: 'rule',
+        mixedPort: 2080,
+        allowLan: false,
+        ipv6: true,
+        customDnsEnabled: true,
+        splitTunnelMode: 'bypass',
+        splitTunnelCount: 3,
+        probeResults: const [
+          ConnectivityProbeResult(
+            target: ConnectivityTarget(
+              id: 'cf',
+              label: 'Cloudflare',
+              url: 'https://cp.cloudflare.com/generate_204',
+            ),
+            ok: true,
+            statusCode: 204,
+            latencyMs: 42,
+          ),
+        ],
+      );
+      expect(report, contains('### Axis Diagnostic Report'));
+      expect(report, contains('Platform: windows'));
+      expect(report, contains('Mixed port: 2080'));
+      expect(report, contains('IPv6: on'));
+      expect(report, contains('Split tunneling: bypass (3 items)'));
+      expect(report, contains('Cloudflare: OK (204, 42 ms)'));
+    });
+  });
 }

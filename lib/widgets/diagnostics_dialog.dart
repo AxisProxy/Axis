@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../core_service.dart';
@@ -173,6 +174,30 @@ class _DiagnosticsDialogState extends State<DiagnosticsDialog> {
                   label: Text(s.reloadCoreConfig),
                 ),
               ],
+              OutlinedButton.icon(
+                onPressed: () {
+                  final settings = widget.coreService.settings;
+                  final report = DiagnosticsService.buildReport(
+                    platform: Platform.operatingSystem,
+                    isConnected: widget.isConnected,
+                    proxyMode: widget.coreService.currentMode,
+                    routingMode: settings.routingMode,
+                    mixedPort: widget.coreService.effectiveMixedPort,
+                    allowLan: settings.allowLan,
+                    ipv6: settings.ipv6,
+                    customDnsEnabled: settings.customDnsEnabled,
+                    splitTunnelMode: settings.splitTunnelMode,
+                    splitTunnelCount: settings.splitTunnelItems.length,
+                    probeResults: _results,
+                  );
+                  Clipboard.setData(ClipboardData(text: report));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(s.reportCopied)),
+                  );
+                },
+                icon: const Icon(Icons.summarize_outlined, size: 16),
+                label: Text(s.copyDiagnosticReport),
+              ),
             ],
           ),
           const SizedBox(height: 10),

@@ -148,4 +148,41 @@ class DiagnosticsService {
     if (trimmed.isEmpty) return lines;
     return lines.where((l) => l.toLowerCase().contains(trimmed)).toList();
   }
+
+  static String buildReport({
+    required String platform,
+    required bool isConnected,
+    required String proxyMode,
+    required String routingMode,
+    required int mixedPort,
+    required bool allowLan,
+    required bool ipv6,
+    required bool customDnsEnabled,
+    required String splitTunnelMode,
+    required int splitTunnelCount,
+    List<ConnectivityProbeResult> probeResults = const [],
+  }) {
+    final buf = StringBuffer()
+      ..writeln('### Axis Diagnostic Report')
+      ..writeln('- Platform: $platform')
+      ..writeln('- Connected: ${isConnected ? "yes" : "no"}')
+      ..writeln('- Proxy mode: $proxyMode')
+      ..writeln('- Routing mode: $routingMode')
+      ..writeln('- Mixed port: $mixedPort')
+      ..writeln('- Allow LAN: ${allowLan ? "on" : "off"}')
+      ..writeln('- IPv6: ${ipv6 ? "on" : "off"}')
+      ..writeln('- Custom DNS: ${customDnsEnabled ? "on" : "off"}')
+      ..writeln('- Split tunneling: $splitTunnelMode ($splitTunnelCount items)');
+
+    if (probeResults.isNotEmpty) {
+      buf.writeln('- Connectivity probes:');
+      for (final r in probeResults) {
+        final detail = r.ok
+            ? 'OK (${r.statusCode ?? '-'}, ${r.latencyMs ?? '-'} ms)'
+            : 'FAIL (${r.error ?? r.statusCode ?? 'unknown'})';
+        buf.writeln('  - ${r.target.label}: $detail');
+      }
+    }
+    return buf.toString().trimRight();
+  }
 }

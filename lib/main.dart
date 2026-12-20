@@ -2114,6 +2114,83 @@ class _MainNavigationState extends State<MainNavigation>
     }
   }
 
+  Future<void> _handleResetSettings() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: MdShape.extraLargeRadius),
+          title: Text(s.resetSettingsConfirmTitle),
+          content: Text(s.resetSettingsConfirmBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(s.cancel),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: cs.error,
+                foregroundColor: cs.onError,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(s.resetSettings),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
+    final defaultProxyMode = _platform.supportsProxyModes
+        ? CoreService.modeTun
+        : CoreService.modeProxy;
+    _coreService.currentMode = defaultProxyMode;
+    _dnsPrimaryController.text = '1.1.1.1';
+    _dnsSecondaryController.text = '8.8.8.8';
+    _mixedPortController.text = '2080';
+    final nextConfig = <String, dynamic>{
+      ...widget.config,
+      'proxyMode': defaultProxyMode,
+      'tunEnabled': defaultProxyMode == CoreService.modeTun,
+      'pingMode': 'tcp',
+      'customDnsEnabled': false,
+      'dnsPrimary': '1.1.1.1',
+      'dnsSecondary': '8.8.8.8',
+      'routingMode': 'rule',
+      'allowLan': false,
+      'ipv6': false,
+      'mixedPort': 2080,
+      'splitTunnelMode': 'off',
+      'splitTunnelItems': <String>[],
+      'autoConnect': false,
+      'startMinimized': false,
+      'autoCheckUpdates': true,
+      'subAutoUpdateHours': 12,
+      'themeMode': 'system',
+      'useSystemAccent': false,
+      'blurIpEnabled': true,
+    };
+    _coreService.applySettings(
+      _buildCoreSettings(
+        tunEnabled: defaultProxyMode == CoreService.modeTun,
+        customDnsEnabled: false,
+        dnsPrimary: '1.1.1.1',
+        dnsSecondary: '8.8.8.8',
+        routingMode: 'rule',
+        allowLan: false,
+        ipv6: false,
+        mixedPort: 2080,
+        splitTunnelMode: 'off',
+        splitTunnelItems: const [],
+      ),
+    );
+    _emitConfigChange(nextConfig);
+    _settingsPageRefresh?.call();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(s.settingsResetDone)),
+    );
+  }
+
   Future<void> _handleExportBackup() async {
     final json = await BackupService.buildBackupJson();
     final saved = await _platform.saveBackupFile(
@@ -5755,6 +5832,18 @@ function main(config, profileName) {
                     icon: const Icon(Icons.folder_open_rounded, size: 18),
                     label: Text(s.openDataFolder),
                   ),
+                TextButton.icon(
+                  onPressed: _handleResetSettings,
+                  icon: Icon(
+                    Icons.settings_backup_restore_rounded,
+                    size: 18,
+                    color: cs.error,
+                  ),
+                  label: Text(
+                    s.resetSettings,
+                    style: TextStyle(color: cs.error),
+                  ),
+                ),
               ],
             ),
           ],

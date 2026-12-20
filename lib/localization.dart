@@ -51,6 +51,7 @@ class AxisStrings {
   final String exportCustomServers, copyPlainLinks, copyBase64Bundle, bundleCopied;
   final String keyboardShortcuts, shortcutToggleVpn, shortcutSearchServers, shortcutLiveMonitor, shortcutDiagnostics, shortcutSwitchTabs;
   final String quotaLowWarning, quotaExhausted, subExpiringSoon, subExpired;
+  final String copyDiagnosticReport, reportCopied, resetSettings, resetSettingsConfirmTitle, resetSettingsConfirmBody, settingsResetDone;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -116,6 +117,7 @@ class AxisStrings {
     required this.exportCustomServers, required this.copyPlainLinks, required this.copyBase64Bundle, required this.bundleCopied,
     required this.keyboardShortcuts, required this.shortcutToggleVpn, required this.shortcutSearchServers, required this.shortcutLiveMonitor, required this.shortcutDiagnostics, required this.shortcutSwitchTabs,
     required this.quotaLowWarning, required this.quotaExhausted, required this.subExpiringSoon, required this.subExpired,
+    required this.copyDiagnosticReport, required this.reportCopied, required this.resetSettings, required this.resetSettingsConfirmTitle, required this.resetSettingsConfirmBody, required this.settingsResetDone,
   });
 
   static AxisStrings en = AxisStrings(
@@ -315,6 +317,12 @@ class AxisStrings {
     quotaExhausted: 'Traffic limit reached',
     subExpiringSoon: 'Expires soon',
     subExpired: 'Subscription expired',
+    copyDiagnosticReport: 'Copy report',
+    reportCopied: 'Diagnostic report copied',
+    resetSettings: 'Reset settings',
+    resetSettingsConfirmTitle: 'Reset settings to defaults?',
+    resetSettingsConfirmBody: 'Subscriptions and custom servers will be kept. Network, DNS, and UI preferences will return to defaults.',
+    settingsResetDone: 'Settings reset to defaults',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -515,6 +523,12 @@ class AxisStrings {
     quotaExhausted: 'Лимит трафика исчерпан',
     subExpiringSoon: 'Скоро истечёт',
     subExpired: 'Подписка истекла',
+    copyDiagnosticReport: 'Копировать отчёт',
+    reportCopied: 'Диагностический отчёт скопирован',
+    resetSettings: 'Сбросить настройки',
+    resetSettingsConfirmTitle: 'Сбросить настройки по умолчанию?',
+    resetSettingsConfirmBody: 'Подписки и свои серверы сохранятся. Параметры сети, DNS и интерфейса вернутся к значениям по умолчанию.',
+    settingsResetDone: 'Настройки сброшены по умолчанию',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -714,6 +728,12 @@ class AxisStrings {
     quotaExhausted: '流量已耗尽',
     subExpiringSoon: '即将到期',
     subExpired: '订阅已过期',
+    copyDiagnosticReport: '复制诊断报告',
+    reportCopied: '已复制诊断报告',
+    resetSettings: '重置设置',
+    resetSettingsConfirmTitle: '恢复默认设置？',
+    resetSettingsConfirmBody: '订阅和自建节点将被保留。网络、DNS 与界面设置将恢复默认值。',
+    settingsResetDone: '已恢复默认设置',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {
