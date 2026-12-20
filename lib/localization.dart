@@ -52,6 +52,8 @@ class AxisStrings {
   final String keyboardShortcuts, shortcutToggleVpn, shortcutSearchServers, shortcutLiveMonitor, shortcutDiagnostics, shortcutSwitchTabs;
   final String quotaLowWarning, quotaExhausted, subExpiringSoon, subExpired;
   final String copyDiagnosticReport, reportCopied, resetSettings, resetSettingsConfirmTitle, resetSettingsConfirmBody, settingsResetDone;
+  final String duplicateServer, copyServerName, clearPings, resetFilters, serverDuplicated;
+  final String rulesConflictsLabel, ruleDuplicateHint, ruleShadowedHint, coreLogLevelLabel;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -118,6 +120,8 @@ class AxisStrings {
     required this.keyboardShortcuts, required this.shortcutToggleVpn, required this.shortcutSearchServers, required this.shortcutLiveMonitor, required this.shortcutDiagnostics, required this.shortcutSwitchTabs,
     required this.quotaLowWarning, required this.quotaExhausted, required this.subExpiringSoon, required this.subExpired,
     required this.copyDiagnosticReport, required this.reportCopied, required this.resetSettings, required this.resetSettingsConfirmTitle, required this.resetSettingsConfirmBody, required this.settingsResetDone,
+    required this.duplicateServer, required this.copyServerName, required this.clearPings, required this.resetFilters, required this.serverDuplicated,
+    required this.rulesConflictsLabel, required this.ruleDuplicateHint, required this.ruleShadowedHint, required this.coreLogLevelLabel,
   });
 
   static AxisStrings en = AxisStrings(
@@ -323,6 +327,15 @@ class AxisStrings {
     resetSettingsConfirmTitle: 'Reset settings to defaults?',
     resetSettingsConfirmBody: 'Subscriptions and custom servers will be kept. Network, DNS, and UI preferences will return to defaults.',
     settingsResetDone: 'Settings reset to defaults',
+    duplicateServer: 'Duplicate',
+    copyServerName: 'Copy name',
+    clearPings: 'Clear pings',
+    resetFilters: 'Reset filters',
+    serverDuplicated: 'Server duplicated',
+    rulesConflictsLabel: 'conflicts',
+    ruleDuplicateHint: 'Duplicate rule',
+    ruleShadowedHint: 'Unreachable (after MATCH)',
+    coreLogLevelLabel: 'Core log level',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -529,6 +542,15 @@ class AxisStrings {
     resetSettingsConfirmTitle: 'Сбросить настройки по умолчанию?',
     resetSettingsConfirmBody: 'Подписки и свои серверы сохранятся. Параметры сети, DNS и интерфейса вернутся к значениям по умолчанию.',
     settingsResetDone: 'Настройки сброшены по умолчанию',
+    duplicateServer: 'Дублировать',
+    copyServerName: 'Копировать имя',
+    clearPings: 'Сбросить пинг',
+    resetFilters: 'Сбросить фильтры',
+    serverDuplicated: 'Сервер продублирован',
+    rulesConflictsLabel: 'конфликтов',
+    ruleDuplicateHint: 'Дубликат правила',
+    ruleShadowedHint: 'Недостижимо (после MATCH)',
+    coreLogLevelLabel: 'Уровень логов ядра',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -734,6 +756,15 @@ class AxisStrings {
     resetSettingsConfirmTitle: '恢复默认设置？',
     resetSettingsConfirmBody: '订阅和自建节点将被保留。网络、DNS 与界面设置将恢复默认值。',
     settingsResetDone: '已恢复默认设置',
+    duplicateServer: '复制节点',
+    copyServerName: '复制名称',
+    clearPings: '清除延迟',
+    resetFilters: '重置筛选',
+    serverDuplicated: '已复制节点',
+    rulesConflictsLabel: '个冲突',
+    ruleDuplicateHint: '重复规则',
+    ruleShadowedHint: '不可达（位于 MATCH 之后）',
+    coreLogLevelLabel: '核心日志级别',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {
