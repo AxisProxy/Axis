@@ -29,6 +29,11 @@ class AxisStrings {
   final String updateMinimize, updateInstallPermissionHint, updateNotifDownloading, updateNotifReadyTitle, updateNotifReadyBody;
   final String subAutoUpdate, subAutoUpdateOff, subHoursShort, subUpdatedPrefix, subUpdatedJustNow;
   final String backupTitle, backupDesc, backupExport, backupImport, backupExported, backupExportFailed, backupImportConfirmTitle, backupImportConfirmBody, backupImportAction, backupImported, backupInvalid, backupSubsCount, backupCustomCount, wizardImportBackup;
+  final String trafficLabel, sessionTotalLabel, publicIpLabel, ipCopied, toggleIpBlur, refreshIp;
+  final String routingMode, routingModeRule, routingModeGlobal, routingModeDirect, routingModeSwitchFailed;
+  final String rulesQuickAdd, rulesTypeLabel, rulesValueHint, rulesTargetLabel, rulesPresetsLabel;
+  final String presetLanBypass, presetAdBlock, presetBypassRu, presetBypassCn, presetProxyAi;
+  final String rulesTesterHint, rulesNoMatch, rulesValidSummary, rulesIssuesSummary, rulesLineLabel;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -72,6 +77,11 @@ class AxisStrings {
     required this.updateMinimize, required this.updateInstallPermissionHint, required this.updateNotifDownloading, required this.updateNotifReadyTitle, required this.updateNotifReadyBody,
     required this.subAutoUpdate, required this.subAutoUpdateOff, required this.subHoursShort, required this.subUpdatedPrefix, required this.subUpdatedJustNow,
     required this.backupTitle, required this.backupDesc, required this.backupExport, required this.backupImport, required this.backupExported, required this.backupExportFailed, required this.backupImportConfirmTitle, required this.backupImportConfirmBody, required this.backupImportAction, required this.backupImported, required this.backupInvalid, required this.backupSubsCount, required this.backupCustomCount, required this.wizardImportBackup,
+    required this.trafficLabel, required this.sessionTotalLabel, required this.publicIpLabel, required this.ipCopied, required this.toggleIpBlur, required this.refreshIp,
+    required this.routingMode, required this.routingModeRule, required this.routingModeGlobal, required this.routingModeDirect, required this.routingModeSwitchFailed,
+    required this.rulesQuickAdd, required this.rulesTypeLabel, required this.rulesValueHint, required this.rulesTargetLabel, required this.rulesPresetsLabel,
+    required this.presetLanBypass, required this.presetAdBlock, required this.presetBypassRu, required this.presetBypassCn, required this.presetProxyAi,
+    required this.rulesTesterHint, required this.rulesNoMatch, required this.rulesValidSummary, required this.rulesIssuesSummary, required this.rulesLineLabel,
   });
 
   static AxisStrings en = AxisStrings(
@@ -164,6 +174,32 @@ class AxisStrings {
     backupSubsCount: 'Subscriptions',
     backupCustomCount: 'Custom servers',
     wizardImportBackup: 'Restore backup',
+    trafficLabel: 'Traffic',
+    sessionTotalLabel: 'Session',
+    publicIpLabel: 'Public IP',
+    ipCopied: 'IP copied',
+    toggleIpBlur: 'Hide/show IP',
+    refreshIp: 'Refresh IP',
+    routingMode: 'Routing mode',
+    routingModeRule: 'Rule',
+    routingModeGlobal: 'Global',
+    routingModeDirect: 'Direct',
+    routingModeSwitchFailed: 'Failed to switch routing mode',
+    rulesQuickAdd: 'Quick add rule',
+    rulesTypeLabel: 'Type',
+    rulesValueHint: 'Domain, IP/CIDR or process',
+    rulesTargetLabel: 'Target',
+    rulesPresetsLabel: 'Presets',
+    presetLanBypass: 'LAN bypass',
+    presetAdBlock: 'Block ads',
+    presetBypassRu: 'Bypass RU',
+    presetBypassCn: 'Bypass CN',
+    presetProxyAi: 'Proxy AI',
+    rulesTesterHint: 'Test domain or IP (e.g. openai.com)',
+    rulesNoMatch: 'No matching rule (default fallback)',
+    rulesValidSummary: 'valid rules',
+    rulesIssuesSummary: 'issues',
+    rulesLineLabel: 'Line',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -257,6 +293,32 @@ class AxisStrings {
     backupSubsCount: 'Подписок',
     backupCustomCount: 'Своих серверов',
     wizardImportBackup: 'Импорт копии',
+    trafficLabel: 'Трафик',
+    sessionTotalLabel: 'Сессия',
+    publicIpLabel: 'Внешний IP',
+    ipCopied: 'IP скопирован',
+    toggleIpBlur: 'Скрыть/показать IP',
+    refreshIp: 'Обновить IP',
+    routingMode: 'Режим маршрутизации',
+    routingModeRule: 'Правила',
+    routingModeGlobal: 'Глобальный',
+    routingModeDirect: 'Напрямую',
+    routingModeSwitchFailed: 'Не удалось сменить режим маршрутизации',
+    rulesQuickAdd: 'Быстро добавить правило',
+    rulesTypeLabel: 'Тип',
+    rulesValueHint: 'Домен, IP/CIDR или процесс',
+    rulesTargetLabel: 'Действие',
+    rulesPresetsLabel: 'Пресеты',
+    presetLanBypass: 'Локальная сеть',
+    presetAdBlock: 'Блокировка рекламы',
+    presetBypassRu: 'RU напрямую',
+    presetBypassCn: 'CN напрямую',
+    presetProxyAi: 'AI через прокси',
+    rulesTesterHint: 'Проверить домен или IP (напр. openai.com)',
+    rulesNoMatch: 'Совпадений нет (по умолчанию)',
+    rulesValidSummary: 'корректных правил',
+    rulesIssuesSummary: 'ошибок',
+    rulesLineLabel: 'Строка',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -349,6 +411,32 @@ class AxisStrings {
     backupSubsCount: '订阅数',
     backupCustomCount: '自建节点',
     wizardImportBackup: '导入备份',
+    trafficLabel: '流量',
+    sessionTotalLabel: '本次会话',
+    publicIpLabel: '公网 IP',
+    ipCopied: 'IP 已复制',
+    toggleIpBlur: '隐藏/显示 IP',
+    refreshIp: '刷新 IP',
+    routingMode: '路由模式',
+    routingModeRule: '规则',
+    routingModeGlobal: '全局',
+    routingModeDirect: '直连',
+    routingModeSwitchFailed: '切换路由模式失败',
+    rulesQuickAdd: '快速添加规则',
+    rulesTypeLabel: '类型',
+    rulesValueHint: '域名、IP/CIDR 或进程',
+    rulesTargetLabel: '目标',
+    rulesPresetsLabel: '预设',
+    presetLanBypass: '绕过局域网',
+    presetAdBlock: '屏蔽广告',
+    presetBypassRu: '绕过 RU',
+    presetBypassCn: '绕过 CN',
+    presetProxyAi: 'AI 走代理',
+    rulesTesterHint: '测试域名或 IP（如 openai.com）',
+    rulesNoMatch: '未匹配规则（默认回退）',
+    rulesValidSummary: '条有效规则',
+    rulesIssuesSummary: '个错误',
+    rulesLineLabel: '行',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {

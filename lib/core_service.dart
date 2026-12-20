@@ -104,6 +104,7 @@ class CoreSettings {
   final String dnsPrimary;
   final String dnsSecondary;
   final String routingRules;
+  final String routingMode;
   final String splitTunnelMode;
   final List<String> splitTunnelItems;
 
@@ -113,9 +114,32 @@ class CoreSettings {
     this.dnsPrimary = '1.1.1.1',
     this.dnsSecondary = '8.8.8.8',
     this.routingRules = '',
+    this.routingMode = 'rule',
     this.splitTunnelMode = 'off',
     this.splitTunnelItems = const [],
   });
+
+  CoreSettings copyWith({
+    bool? tunEnabled,
+    bool? customDnsEnabled,
+    String? dnsPrimary,
+    String? dnsSecondary,
+    String? routingRules,
+    String? routingMode,
+    String? splitTunnelMode,
+    List<String>? splitTunnelItems,
+  }) {
+    return CoreSettings(
+      tunEnabled: tunEnabled ?? this.tunEnabled,
+      customDnsEnabled: customDnsEnabled ?? this.customDnsEnabled,
+      dnsPrimary: dnsPrimary ?? this.dnsPrimary,
+      dnsSecondary: dnsSecondary ?? this.dnsSecondary,
+      routingRules: routingRules ?? this.routingRules,
+      routingMode: routingMode ?? this.routingMode,
+      splitTunnelMode: splitTunnelMode ?? this.splitTunnelMode,
+      splitTunnelItems: splitTunnelItems ?? this.splitTunnelItems,
+    );
+  }
 }
 
 class MihomoConnectionInfo {
@@ -495,10 +519,11 @@ $groupItems''';
       rulesSection = combined.map((r) => '  - $r').join('\n');
     }
 
+    final normalizedMode = _normalizeRoutingMode(settings.routingMode);
     final String configContent = '''
 mixed-port: 2080
 allow-lan: false
-mode: rule
+mode: $normalizedMode
 log-level: info
 ipv6: false
 external-controller: 127.0.0.1:9090
@@ -2348,6 +2373,48 @@ $items''';
   Future<void> _applySavedSelectors() async {
     for (final entry in _selectorSelections.entries) {
       await selectInSelector(entry.key, entry.value);
+    }
+  }
+
+  static String normalizeRoutingMode(String? mode) {
+    final lower = (mode ?? '').trim().toLowerCase();
+    if (lower == 'global' || lower == 'direct' || lower == 'rule') {
+      return lower;
+    }
+    return 'rule';
+  }
+
+  String _normalizeRoutingMode(String? mode) => normalizeRoutingMode(mode);
+
+  Future<bool> setRoutingMode(String mode) async {
+    final normalized = normalizeRoutingMode(mode);
+    settings = settings.copyWith(routingMode: normalized);
+    if (!isRunning) return true;
+    try {
+      final res = await http
+          .patch(
+            Uri.parse('$_controllerBaseUrl/configs'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'mode': normalized}),
+          )
+          .timeout(const Duration(seconds: 3));
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (e) {
+      debugPrint('setRoutingMode failed: $e');
+      return false;
+    }
+  }
+
+  Future<bool> flushFakeIpCache() async {
+    if (!isRunning) return false;
+    try {
+      final res = await http
+          .post(Uri.parse('$_controllerBaseUrl/cache/fakeip/flush'))
+          .timeout(const Duration(seconds: 3));
+      return res.statusCode >= 200 && res.statusCode < 300;
+    } catch (e) {
+      debugPrint('flushFakeIpCache failed: $e');
+      return false;
     }
   }
 

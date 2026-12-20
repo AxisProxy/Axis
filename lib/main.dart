@@ -19,6 +19,7 @@ import 'platform/axis_platform.dart';
 import 'theme/m3_theme.dart';
 import 'theme/m3_tokens.dart';
 import 'widgets/axis_expressive.dart';
+import 'widgets/routing_rules_dialog.dart';
 
 bool _cliStartMinimized = false;
 
@@ -69,6 +70,7 @@ class _AxisAppState extends State<AxisApp> {
   final CoreService _wizardCoreService = CoreService();
   List<String> _favorites = [];
   String _routingRules = '';
+  String _routingMode = 'rule';
   String _splitTunnelMode = 'off';
   List<String> _splitTunnelItems = [];
   String? _activeSubscriptionId;
@@ -130,6 +132,9 @@ class _AxisAppState extends State<AxisApp> {
           _blurIpEnabled = data['blurIpEnabled'] ?? true;
           _favorites = List<String>.from(data['favorites'] ?? []);
           _routingRules = data['routingRules'] ?? '';
+          _routingMode = CoreService.normalizeRoutingMode(
+            data['routingMode']?.toString(),
+          );
           _splitTunnelMode = (data['splitTunnelMode'] ?? 'off').toString();
           _splitTunnelItems = List<String>.from(data['splitTunnelItems'] ?? []);
           _activeSubscriptionId = data['activeSubscriptionId'];
@@ -176,6 +181,7 @@ class _AxisAppState extends State<AxisApp> {
         'blurIpEnabled': _blurIpEnabled,
         'favorites': _favorites,
         'routingRules': _routingRules,
+        'routingMode': _routingMode,
         'splitTunnelMode': _splitTunnelMode,
         'splitTunnelItems': _splitTunnelItems,
         'activeSubscriptionId': _activeSubscriptionId,
@@ -279,6 +285,7 @@ class _AxisAppState extends State<AxisApp> {
           'blurIpEnabled': _blurIpEnabled,
           'favorites': _favorites,
           'routingRules': _routingRules,
+          'routingMode': _routingMode,
           'splitTunnelMode': _splitTunnelMode,
           'splitTunnelItems': _splitTunnelItems,
           'activeSubscriptionId': _activeSubscriptionId,
@@ -318,6 +325,11 @@ class _AxisAppState extends State<AxisApp> {
               newConfig['favorites'] ?? _favorites,
             );
             _routingRules = newConfig['routingRules'] ?? _routingRules;
+            if (newConfig.containsKey('routingMode')) {
+              _routingMode = CoreService.normalizeRoutingMode(
+                newConfig['routingMode']?.toString(),
+              );
+            }
             _splitTunnelMode =
                 (newConfig['splitTunnelMode'] ?? _splitTunnelMode).toString();
             if (newConfig['splitTunnelItems'] is List) {
@@ -552,6 +564,62 @@ class _MainNavigationState extends State<MainNavigation>
     }
   }
 
+  CoreSettings _buildCoreSettings({
+    bool? tunEnabled,
+    bool? customDnsEnabled,
+    String? dnsPrimary,
+    String? dnsSecondary,
+    String? routingRules,
+    String? routingMode,
+    String? splitTunnelMode,
+    List<String>? splitTunnelItems,
+  }) {
+    return CoreSettings(
+      tunEnabled: tunEnabled ?? (widget.config['tunEnabled'] ?? false),
+      customDnsEnabled:
+          customDnsEnabled ?? (widget.config['customDnsEnabled'] ?? false),
+      dnsPrimary: dnsPrimary ?? (widget.config['dnsPrimary'] ?? '1.1.1.1'),
+      dnsSecondary:
+          dnsSecondary ?? (widget.config['dnsSecondary'] ?? '8.8.8.8'),
+      routingRules: routingRules ?? (widget.config['routingRules'] ?? ''),
+      routingMode: CoreService.normalizeRoutingMode(
+        routingMode ?? widget.config['routingMode']?.toString(),
+      ),
+      splitTunnelMode:
+          splitTunnelMode ??
+          (widget.config['splitTunnelMode'] ?? 'off').toString(),
+      splitTunnelItems:
+          splitTunnelItems ??
+          List<String>.from(widget.config['splitTunnelItems'] ?? const []),
+    );
+  }
+
+  String _routingModeLabel(String mode) => switch (
+    CoreService.normalizeRoutingMode(mode)
+  ) {
+    'global' => s.routingModeGlobal,
+    'direct' => s.routingModeDirect,
+    _ => s.routingModeRule,
+  };
+
+  Future<void> _switchRoutingMode(String mode) async {
+    final normalized = CoreService.normalizeRoutingMode(mode);
+    final current = CoreService.normalizeRoutingMode(
+      widget.config['routingMode']?.toString(),
+    );
+    if (normalized == current) return;
+    _emitConfigChange({...widget.config, 'routingMode': normalized});
+    _coreService.applySettings(_buildCoreSettings(routingMode: normalized));
+    final ok = await _coreService.setRoutingMode(normalized);
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.routingModeSwitchFailed)),
+      );
+    }
+    _settingsPageRefresh?.call();
+  }
+
   void _syncFromWidgetConfig() {
     _coreService.currentMode = _platform.supportsProxyModes
         ? (widget.config['proxyMode'] ?? CoreService.modeTun)
@@ -567,19 +635,7 @@ class _MainNavigationState extends State<MainNavigation>
     if (_dnsSecondaryController.text != nextSecondary) {
       _dnsSecondaryController.text = nextSecondary;
     }
-    _coreService.applySettings(
-      CoreSettings(
-        tunEnabled: widget.config['tunEnabled'] ?? false,
-        customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
-        dnsPrimary: widget.config['dnsPrimary'] ?? '1.1.1.1',
-        dnsSecondary: widget.config['dnsSecondary'] ?? '8.8.8.8',
-        routingRules: widget.config['routingRules'] ?? '',
-        splitTunnelMode: (widget.config['splitTunnelMode'] ?? 'off').toString(),
-        splitTunnelItems: List<String>.from(
-          widget.config['splitTunnelItems'] ?? const [],
-        ),
-      ),
-    );
+    _coreService.applySettings(_buildCoreSettings());
     _coreService.applyActiveSubscriptionId(
       widget.config['activeSubscriptionId'] as String?,
     );
@@ -1943,16 +1999,10 @@ class _MainNavigationState extends State<MainNavigation>
     _coreService.currentMode = v;
     final tunEnabled = v == CoreService.modeTun;
     _coreService.applySettings(
-      CoreSettings(
+      _buildCoreSettings(
         tunEnabled: tunEnabled,
-        customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
         dnsPrimary: _dnsPrimaryController.text.trim(),
         dnsSecondary: _dnsSecondaryController.text.trim(),
-        routingRules: widget.config['routingRules'] ?? '',
-        splitTunnelMode: (widget.config['splitTunnelMode'] ?? 'off').toString(),
-        splitTunnelItems: List<String>.from(
-          widget.config['splitTunnelItems'] ?? const [],
-        ),
       ),
     );
     _emitConfigChange({
@@ -2302,89 +2352,177 @@ class _MainNavigationState extends State<MainNavigation>
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (_platform.supportsProxyModes) ...[
-                    const SizedBox(height: MdSpacing.xs + 4),
-                    PopupMenuButton<String>(
-                      initialValue: _coreService.currentMode,
-                      onSelected: _switchProxyMode,
-                      tooltip: s.proxyMode,
-                      itemBuilder: (ctx) => [
-                        PopupMenuItem(
-                          value: CoreService.modeSysProxy,
-                          child: Row(
-                            children: [
-                              const Icon(Icons.public, size: 18),
-                              const SizedBox(width: 10),
-                              Text(s.sysProxy),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: CoreService.modeProxy,
-                          child: Row(
-                            children: [
-                              const Icon(Icons.lan_outlined, size: 18),
-                              const SizedBox(width: 10),
-                              Text(s.simpleProxy),
-                            ],
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: CoreService.modeTun,
-                          child: Row(
-                            children: [
-                              const Icon(Icons.vpn_key_outlined, size: 18),
-                              const SizedBox(width: 10),
-                              Text(s.tunMode),
-                            ],
-                          ),
-                        ),
-                      ],
-                      child: Material(
-                        color: cs.surfaceContainerHigh,
-                        borderRadius: MdShape.fullRadius,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 7,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                _coreService.currentMode == CoreService.modeTun
-                                    ? Icons.vpn_key_outlined
-                                    : (_coreService.currentMode ==
-                                              CoreService.modeProxy
-                                          ? Icons.lan_outlined
-                                          : Icons.public),
-                                size: 15,
-                                color: cs.onSurfaceVariant,
+                  const SizedBox(height: MdSpacing.xs + 4),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      if (_platform.supportsProxyModes)
+                        PopupMenuButton<String>(
+                          initialValue: _coreService.currentMode,
+                          onSelected: _switchProxyMode,
+                          tooltip: s.proxyMode,
+                          itemBuilder: (ctx) => [
+                            PopupMenuItem(
+                              value: CoreService.modeSysProxy,
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.public, size: 18),
+                                  const SizedBox(width: 10),
+                                  Text(s.sysProxy),
+                                ],
                               ),
-                              const SizedBox(width: 7),
-                              Text(
-                                switch (_coreService.currentMode) {
-                                  CoreService.modeTun => 'TUN',
-                                  CoreService.modeProxy => s.simpleProxy,
-                                  _ => s.sysProxy,
-                                },
-                                style: textTheme.labelLarge?.copyWith(
+                            ),
+                            PopupMenuItem(
+                              value: CoreService.modeProxy,
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.lan_outlined, size: 18),
+                                  const SizedBox(width: 10),
+                                  Text(s.simpleProxy),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: CoreService.modeTun,
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.vpn_key_outlined, size: 18),
+                                  const SizedBox(width: 10),
+                                  Text(s.tunMode),
+                                ],
+                              ),
+                            ),
+                          ],
+                          child: Material(
+                            color: cs.surfaceContainerHigh,
+                            borderRadius: MdShape.fullRadius,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 7,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _coreService.currentMode ==
+                                            CoreService.modeTun
+                                        ? Icons.vpn_key_outlined
+                                        : (_coreService.currentMode ==
+                                                  CoreService.modeProxy
+                                              ? Icons.lan_outlined
+                                              : Icons.public),
+                                    size: 15,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    switch (_coreService.currentMode) {
+                                      CoreService.modeTun => 'TUN',
+                                      CoreService.modeProxy => s.simpleProxy,
+                                      _ => s.sysProxy,
+                                    },
+                                    style: textTheme.labelLarge?.copyWith(
+                                      color: cs.onSurfaceVariant,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 16,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      PopupMenuButton<String>(
+                        initialValue: CoreService.normalizeRoutingMode(
+                          widget.config['routingMode']?.toString(),
+                        ),
+                        onSelected: _switchRoutingMode,
+                        tooltip: s.routingMode,
+                        itemBuilder: (ctx) => [
+                          PopupMenuItem(
+                            value: 'rule',
+                            child: Row(
+                              children: [
+                                const Icon(Icons.alt_route_rounded, size: 18),
+                                const SizedBox(width: 10),
+                                Text(s.routingModeRule),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'global',
+                            child: Row(
+                              children: [
+                                const Icon(Icons.language_rounded, size: 18),
+                                const SizedBox(width: 10),
+                                Text(s.routingModeGlobal),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'direct',
+                            child: Row(
+                              children: [
+                                const Icon(Icons.route_rounded, size: 18),
+                                const SizedBox(width: 10),
+                                Text(s.routingModeDirect),
+                              ],
+                            ),
+                          ),
+                        ],
+                        child: Material(
+                          color: cs.surfaceContainerHigh,
+                          borderRadius: MdShape.fullRadius,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  switch (CoreService.normalizeRoutingMode(
+                                    widget.config['routingMode']?.toString(),
+                                  )) {
+                                    'global' => Icons.language_rounded,
+                                    'direct' => Icons.route_rounded,
+                                    _ => Icons.alt_route_rounded,
+                                  },
+                                  size: 15,
                                   color: cs.onSurfaceVariant,
-                                  fontWeight: FontWeight.w600,
                                 ),
-                              ),
-                              const SizedBox(width: 4),
-                              Icon(
-                                Icons.keyboard_arrow_down_rounded,
-                                size: 16,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ],
+                                const SizedBox(width: 7),
+                                Text(
+                                  _routingModeLabel(
+                                    widget.config['routingMode']?.toString() ??
+                                        'rule',
+                                  ),
+                                  style: textTheme.labelLarge?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 16,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -4516,17 +4654,10 @@ function main(config, profileName) {
               onChanged: (v) {
                 _emitConfigChange({...widget.config, 'customDnsEnabled': v});
                 _coreService.applySettings(
-                  CoreSettings(
-                    tunEnabled: widget.config['tunEnabled'] ?? false,
+                  _buildCoreSettings(
                     customDnsEnabled: v,
                     dnsPrimary: _dnsPrimaryController.text.trim(),
                     dnsSecondary: _dnsSecondaryController.text.trim(),
-                    routingRules: widget.config['routingRules'] ?? '',
-                    splitTunnelMode:
-                        (widget.config['splitTunnelMode'] ?? 'off').toString(),
-                    splitTunnelItems: List<String>.from(
-                      widget.config['splitTunnelItems'] ?? const [],
-                    ),
                   ),
                 );
               },
@@ -4611,6 +4742,45 @@ function main(config, profileName) {
               value: 'icmp',
             ),
           ],
+        ),
+      ),
+    ),
+    const SizedBox(height: 28),
+    _sectionHeader(s.routingMode, cs),
+    Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<String>(
+            segments: [
+              ButtonSegment(
+                value: 'rule',
+                icon: const Icon(Icons.alt_route_rounded, size: 18),
+                label: Text(s.routingModeRule),
+              ),
+              ButtonSegment(
+                value: 'global',
+                icon: const Icon(Icons.language_rounded, size: 18),
+                label: Text(s.routingModeGlobal),
+              ),
+              ButtonSegment(
+                value: 'direct',
+                icon: const Icon(Icons.route_rounded, size: 18),
+                label: Text(s.routingModeDirect),
+              ),
+            ],
+            selected: {
+              CoreService.normalizeRoutingMode(
+                widget.config['routingMode']?.toString(),
+              ),
+            },
+            onSelectionChanged: (sel) {
+              if (sel.isNotEmpty) unawaited(_switchRoutingMode(sel.first));
+            },
+          ),
         ),
       ),
     ),
@@ -5081,118 +5251,23 @@ function main(config, profileName) {
   }
 
   void _showRoutingRulesDialog() {
-    final controller = TextEditingController(
-      text: widget.config['routingRules'] ?? '',
-    );
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (ctx) {
-        final cs = Theme.of(ctx).colorScheme;
-        final isCompact = MediaQuery.sizeOf(ctx).width < 600;
-        final rulesField = TextField(
-          controller: controller,
-          maxLines: null,
-          expands: true,
-          keyboardType: TextInputType.multiline,
-          textAlignVertical: TextAlignVertical.top,
-          decoration: InputDecoration(
-            hintText:
-                '# Example:\n# DOMAIN-SUFFIX,google.com,DIRECT\n# DOMAIN-KEYWORD,github,Proxy\n# IP-CIDR,192.168.0.0/16,DIRECT',
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            filled: true,
-          ),
-          style: TextStyle(fontFamily: _monoFontFamily, fontSize: 13),
-        );
-
-        void saveRules() {
-          final nextRules = controller.text;
+      builder: (_) => RoutingRulesDialog(
+        initialRules: widget.config['routingRules'] ?? '',
+        strings: s,
+        monoFontFamily: _monoFontFamily,
+        onSave: (nextRules) {
           _coreService.applySettings(
-            CoreSettings(
-              tunEnabled: widget.config['tunEnabled'] ?? false,
-              customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
+            _buildCoreSettings(
               dnsPrimary: _dnsPrimaryController.text.trim(),
               dnsSecondary: _dnsSecondaryController.text.trim(),
               routingRules: nextRules,
-              splitTunnelMode:
-                  (widget.config['splitTunnelMode'] ?? 'off').toString(),
-              splitTunnelItems: List<String>.from(
-                widget.config['splitTunnelItems'] ?? const [],
-              ),
             ),
           );
           _emitConfigChange({...widget.config, 'routingRules': nextRules});
-          Navigator.pop(ctx);
-        }
-
-        if (isCompact) {
-          return Dialog.fullscreen(
-            child: Scaffold(
-              backgroundColor: cs.surface,
-              appBar: AppBar(
-                leading: IconButton(
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: () => Navigator.pop(ctx),
-                ),
-                title: Text(
-                  s.routingRules,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                actions: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: FilledButton(
-                      onPressed: saveRules,
-                      child: Text(s.saveRules),
-                    ),
-                  ),
-                ],
-              ),
-              body: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: rulesField,
-                ),
-              ),
-            ),
-          );
-        }
-
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(28),
-          ),
-          title: Text(
-            s.routingRules,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: SizedBox(
-              width: double.maxFinite,
-              height: 400,
-              child: rulesField,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(
-                s.cancel,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-            ),
-            FilledButton(
-              onPressed: saveRules,
-              child: Text(
-                s.saveRules,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        );
-      },
+        },
+      ),
     );
   }
 
@@ -5205,12 +5280,9 @@ function main(config, profileName) {
 
     void applyMode(String nextMode) {
       _coreService.applySettings(
-        CoreSettings(
-          tunEnabled: widget.config['tunEnabled'] ?? false,
-          customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
+        _buildCoreSettings(
           dnsPrimary: _dnsPrimaryController.text.trim(),
           dnsSecondary: _dnsSecondaryController.text.trim(),
-          routingRules: widget.config['routingRules'] ?? '',
           splitTunnelMode: nextMode,
           splitTunnelItems: items,
         ),
@@ -5291,13 +5363,9 @@ function main(config, profileName) {
     );
     if (nextItems == null || !mounted) return;
     _coreService.applySettings(
-      CoreSettings(
-        tunEnabled: widget.config['tunEnabled'] ?? false,
-        customDnsEnabled: widget.config['customDnsEnabled'] ?? false,
+      _buildCoreSettings(
         dnsPrimary: _dnsPrimaryController.text.trim(),
         dnsSecondary: _dnsSecondaryController.text.trim(),
-        routingRules: widget.config['routingRules'] ?? '',
-        splitTunnelMode: (widget.config['splitTunnelMode'] ?? 'off').toString(),
         splitTunnelItems: nextItems,
       ),
     );
