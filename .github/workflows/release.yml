@@ -1,19 +1,74 @@
 name: Release
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v2.0.1)'
+        description: 'Release tag (e.g. v2.2.9)'
         required: true
         type: string
+
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
+  prepare:
+    name: Prepare Release Metadata
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      build_name: ${{ steps.meta.outputs.build_name }}
+      build_number: ${{ steps.meta.outputs.build_number }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+    steps:
+      - name: Resolve tag and version
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+
+          if [ -z "$TAG" ]; then
+            echo "Release tag is empty" >&2
+            exit 1
+          fi
+
+          BUILD_NAME=""
+          BUILD_NUMBER=""
+          if [[ "$TAG" =~ ^[vV]?([0-9]+)\.([0-9]+)(\.([0-9]+))? ]]; then
+            MAJOR="${BASH_REMATCH[1]}"
+            MINOR="${BASH_REMATCH[2]}"
+            PATCH="${BASH_REMATCH[4]:-0}"
+            BUILD_NAME="${MAJOR}.${MINOR}.${PATCH}"
+            BUILD_NUMBER=$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
+          fi
+
+          PRERELEASE="false"
+          if echo "$TAG" | grep -Eiq '(-|alpha|beta|rc|pre)'; then
+            PRERELEASE="true"
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "build_name=$BUILD_NAME" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$PRERELEASE" >> "$GITHUB_OUTPUT"
+
+          echo "Tag: $TAG | build-name: ${BUILD_NAME:-default} | build-number: ${BUILD_NUMBER:-default} | prerelease: $PRERELEASE"
+
   build-windows:
     name: Build Windows Release
+    needs: [prepare]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,7 +79,18 @@ jobs:
           cache: true
 
       - run: flutter pub get
-      - run: flutter build windows --release
+
+      - name: Build Windows binary
+        shell: pwsh
+        env:
+          BUILD_NAME: ${{ needs.prepare.outputs.build_name }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+        run: |
+          $args = @('build', 'windows', '--release')
+          if ($env:BUILD_NAME -and $env:BUILD_NUMBER) {
+            $args += @('--build-name', $env:BUILD_NAME, '--build-number', $env:BUILD_NUMBER)
+          }
+          flutter @args
 
       - name: Package Axis-windows-x64.zip
         shell: pwsh
@@ -40,6 +106,7 @@ jobs:
 
   build-android:
     name: Build Android Release
+    needs: [prepare]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -57,22 +124,30 @@ jobs:
       - run: flutter pub get
 
       - name: Configure Android signing
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "ANDROID_KEYSTORE_BASE64 secret is not set; building with fallback signing config."
+            exit 0
+          fi
           echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/axis-release.jks
-          cat <<EOF > android/key.properties
-          storePassword=$ANDROID_STORE_PASSWORD
-          keyPassword=$ANDROID_KEY_PASSWORD
-          keyAlias=$ANDROID_KEY_ALIAS
-          storeFile=axis-release.jks
-          EOF
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=axis-release.jks\n' \
+            "$ANDROID_STORE_PASSWORD" "$ANDROID_KEY_PASSWORD" "$ANDROID_KEY_ALIAS" > android/key.properties
 
-      - run: flutter build apk --release
+      - name: Build Android APK
+        env:
+          BUILD_NAME: ${{ needs.prepare.outputs.build_name }}
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+        run: |
+          ARGS=(build apk --release)
+          if [ -n "$BUILD_NAME" ] && [ -n "$BUILD_NUMBER" ]; then
+            ARGS+=(--build-name "$BUILD_NAME" --build-number "$BUILD_NUMBER")
+          fi
+          flutter "${ARGS[@]}"
 
       - name: Collect Android APK
         run: |
@@ -88,7 +163,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [build-windows, build-android]
+    needs: [prepare, build-windows, build-android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -99,9 +174,11 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
-          name: Axis ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: Axis ${{ needs.prepare.outputs.tag }}
+          prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
           generate_release_notes: true
+          fail_on_unmatched_files: true
           files: |
             artifacts/Axis-windows-x64.zip
             artifacts/Axis-android.apk
