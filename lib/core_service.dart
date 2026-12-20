@@ -109,6 +109,7 @@ class CoreSettings {
   final bool allowLan;
   final bool ipv6;
   final int mixedPort;
+  final String logLevel;
   final String splitTunnelMode;
   final List<String> splitTunnelItems;
 
@@ -122,6 +123,7 @@ class CoreSettings {
     this.allowLan = false,
     this.ipv6 = false,
     this.mixedPort = 2080,
+    this.logLevel = 'info',
     this.splitTunnelMode = 'off',
     this.splitTunnelItems = const [],
   });
@@ -136,6 +138,7 @@ class CoreSettings {
     bool? allowLan,
     bool? ipv6,
     int? mixedPort,
+    String? logLevel,
     String? splitTunnelMode,
     List<String>? splitTunnelItems,
   }) {
@@ -149,6 +152,7 @@ class CoreSettings {
       allowLan: allowLan ?? this.allowLan,
       ipv6: ipv6 ?? this.ipv6,
       mixedPort: mixedPort ?? this.mixedPort,
+      logLevel: logLevel ?? this.logLevel,
       splitTunnelMode: splitTunnelMode ?? this.splitTunnelMode,
       splitTunnelItems: splitTunnelItems ?? this.splitTunnelItems,
     );
@@ -543,12 +547,13 @@ $groupItems''';
     }
 
     final normalizedMode = _normalizeRoutingMode(settings.routingMode);
+    final normalizedLogLevel = normalizeLogLevel(settings.logLevel);
     final mixedPort = effectiveMixedPort;
     final String configContent = '''
 mixed-port: $mixedPort
 allow-lan: ${settings.allowLan}
 mode: $normalizedMode
-log-level: info
+log-level: $normalizedLogLevel
 ipv6: ${settings.ipv6}
 external-controller: 127.0.0.1:9090
 
@@ -2446,6 +2451,20 @@ $items''';
     for (final entry in _selectorSelections.entries) {
       await selectInSelector(entry.key, entry.value);
     }
+  }
+
+  static const List<String> supportedLogLevels = [
+    'silent',
+    'error',
+    'warning',
+    'info',
+    'debug',
+  ];
+
+  static String normalizeLogLevel(String? level) {
+    final lower = (level ?? '').trim().toLowerCase();
+    if (supportedLogLevels.contains(lower)) return lower;
+    return 'info';
   }
 
   static String normalizeRoutingMode(String? mode) {
