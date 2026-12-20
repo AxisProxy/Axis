@@ -50,3 +50,19 @@ flutter build apk --release
 
 ## Участие в разработке
 Любые идеи, баг-репорты и Pull Request'ы только приветствуются! Если нашли ошибку, сообщите в Issues.
+
+## Лицензия и сторонние компоненты
+
+Axis распространяется под лицензией [GNU General Public License v3.0](LICENSE).
+
+Проект включает или использует следующее ПО и ресурсы с открытым исходным кодом:
+
+- [Mihomo (MetaCubeX)](https://github.com/MetaCubeX/mihomo) — GPL-3.0 (бинарники прокси-ядра)
+- [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) — GPL-3.0 (`geoip.dat`, `geosite.dat`, `country.mmdb`)
+- [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) — MIT (TUN-to-SOCKS5 туннель для Android)
+- [ZXing Android Embedded](https://github.com/journeyapps/zxing-android-embedded) — Apache-2.0 (сканер QR-кодов на Android)
+- [QuickJS](https://bellard.org/quickjs/) (через [`flutter_js`](https://pub.dev/packages/flutter_js)) — MIT (JavaScript-движок для скриптов профиля)
+- [Flutter](https://flutter.dev) и [Material Icons](https://fonts.google.com/icons) — BSD-3-Clause / Apache-2.0
+- [Roboto Flex](https://fonts.google.com/specimen/Roboto+Flex) (SIL OFL 1.1) и [Roboto Mono](https://fonts.google.com/specimen/Roboto+Mono) (Apache-2.0)
+- [flag-icons](https://github.com/lipis/flag-icons) (через [`country_flags`](https://pub.dev/packages/country_flags)) — MIT
+- Прочие пакеты Flutter/Dart (`google_fonts`, `http`, `material_ui`, `package_info_plus`, `path`, `path_provider`, `qr_flutter`, `url_launcher` — BSD-3-Clause; `country_flags`, `flutter_colorpicker`, `flutter_js`, `system_tray`, `yaml` — MIT)

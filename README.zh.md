@@ -50,3 +50,19 @@ flutter build apk --release
 
 ## 参与贡献
 非常欢迎任何贡献、建议和 Pull Request！欢迎随时提交 Issue 或发起 PR 来一起完善 Axis。
+
+## 许可证与第三方声明
+
+Axis 基于 [GNU General Public License v3.0](LICENSE) 许可证发布。
+
+本项目包含或依赖以下开源软件与资源：
+
+- [Mihomo (MetaCubeX)](https://github.com/MetaCubeX/mihomo) — GPL-3.0（代理内核二进制文件）
+- [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) — GPL-3.0（`geoip.dat`、`geosite.dat`、`country.mmdb`）
+- [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) — MIT（Android TUN-to-SOCKS5 隧道）
+- [ZXing Android Embedded](https://github.com/journeyapps/zxing-android-embedded) — Apache-2.0（Android 二维码扫描器）
+- [QuickJS](https://bellard.org/quickjs/)（通过 [`flutter_js`](https://pub.dev/packages/flutter_js)）— MIT（配置脚本 JavaScript 引擎）
+- [Flutter](https://flutter.dev) 与 [Material Icons](https://fonts.google.com/icons) — BSD-3-Clause / Apache-2.0
+- [Roboto Flex](https://fonts.google.com/specimen/Roboto+Flex)（SIL OFL 1.1）与 [Roboto Mono](https://fonts.google.com/specimen/Roboto+Mono)（Apache-2.0）
+- [flag-icons](https://github.com/lipis/flag-icons)（通过 [`country_flags`](https://pub.dev/packages/country_flags)）— MIT
+- 其他 Flutter/Dart 依赖包（`google_fonts`、`http`、`material_ui`、`package_info_plus`、`path`、`path_provider`、`qr_flutter`、`url_launcher` — BSD-3-Clause；`country_flags`、`flutter_colorpicker`、`flutter_js`、`system_tray`、`yaml` — MIT）
