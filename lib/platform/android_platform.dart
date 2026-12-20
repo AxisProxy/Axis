@@ -105,7 +105,7 @@ class AndroidAxisPlatform extends AxisPlatform {
   }
 
   @override
-  Future<bool> onAfterCoreStarted(String mode) async {
+  Future<bool> onAfterCoreStarted(String mode, {int mixedPort = 2080}) async {
     // AxisVpnService starts Mihomo first and then establishes TUN.
     for (var i = 0; i < 15; i++) {
       if (await isVpnOrCoreAlive()) {

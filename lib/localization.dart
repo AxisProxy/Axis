@@ -34,6 +34,9 @@ class AxisStrings {
   final String rulesQuickAdd, rulesTypeLabel, rulesValueHint, rulesTargetLabel, rulesPresetsLabel;
   final String presetLanBypass, presetAdBlock, presetBypassRu, presetBypassCn, presetProxyAi;
   final String rulesTesterHint, rulesNoMatch, rulesValidSummary, rulesIssuesSummary, rulesLineLabel;
+  final String dnsPresetsLabel, flushDnsCache, dnsCacheFlushed, dnsCacheFlushFailed;
+  final String advancedNetwork, allowLanTitle, allowLanDesc, lanShareUrlCopied, lanNoIpFound;
+  final String ipv6Title, ipv6Desc, mixedPortLabel, mixedPortInvalid, restartToApplyPort;
 
   AxisStrings({
     required this.shieldLabel, required this.serversLabel, required this.settingsLabel,
@@ -82,6 +85,9 @@ class AxisStrings {
     required this.rulesQuickAdd, required this.rulesTypeLabel, required this.rulesValueHint, required this.rulesTargetLabel, required this.rulesPresetsLabel,
     required this.presetLanBypass, required this.presetAdBlock, required this.presetBypassRu, required this.presetBypassCn, required this.presetProxyAi,
     required this.rulesTesterHint, required this.rulesNoMatch, required this.rulesValidSummary, required this.rulesIssuesSummary, required this.rulesLineLabel,
+    required this.dnsPresetsLabel, required this.flushDnsCache, required this.dnsCacheFlushed, required this.dnsCacheFlushFailed,
+    required this.advancedNetwork, required this.allowLanTitle, required this.allowLanDesc, required this.lanShareUrlCopied, required this.lanNoIpFound,
+    required this.ipv6Title, required this.ipv6Desc, required this.mixedPortLabel, required this.mixedPortInvalid, required this.restartToApplyPort,
   });
 
   static AxisStrings en = AxisStrings(
@@ -200,6 +206,20 @@ class AxisStrings {
     rulesValidSummary: 'valid rules',
     rulesIssuesSummary: 'issues',
     rulesLineLabel: 'Line',
+    dnsPresetsLabel: 'DNS presets',
+    flushDnsCache: 'Flush DNS cache',
+    dnsCacheFlushed: 'Fake-IP DNS cache flushed',
+    dnsCacheFlushFailed: 'Failed to flush DNS cache',
+    advancedNetwork: 'Advanced network',
+    allowLanTitle: 'Allow LAN',
+    allowLanDesc: 'Share local proxy with devices on your Wi-Fi/LAN',
+    lanShareUrlCopied: 'LAN proxy address copied',
+    lanNoIpFound: 'No local LAN IP detected',
+    ipv6Title: 'IPv6 support',
+    ipv6Desc: 'Enable IPv6 routing inside Mihomo core',
+    mixedPortLabel: 'Mixed port (HTTP/SOCKS5)',
+    mixedPortInvalid: 'Port must be between 1024 and 65535',
+    restartToApplyPort: 'Reconnect to apply the new port',
   );
 
   static AxisStrings ru = AxisStrings(
@@ -319,6 +339,20 @@ class AxisStrings {
     rulesValidSummary: 'корректных правил',
     rulesIssuesSummary: 'ошибок',
     rulesLineLabel: 'Строка',
+    dnsPresetsLabel: 'Пресеты DNS',
+    flushDnsCache: 'Сбросить кэш DNS',
+    dnsCacheFlushed: 'Кэш Fake-IP DNS сброшен',
+    dnsCacheFlushFailed: 'Не удалось сбросить кэш DNS',
+    advancedNetwork: 'Расширенная сеть',
+    allowLanTitle: 'Разрешить LAN',
+    allowLanDesc: 'Открыть локальный прокси для устройств в вашей сети',
+    lanShareUrlCopied: 'LAN-адрес прокси скопирован',
+    lanNoIpFound: 'Локальный IP не найден',
+    ipv6Title: 'Поддержка IPv6',
+    ipv6Desc: 'Включить маршрутизацию IPv6 в ядре Mihomo',
+    mixedPortLabel: 'Порт mixed (HTTP/SOCKS5)',
+    mixedPortInvalid: 'Порт должен быть от 1024 до 65535',
+    restartToApplyPort: 'Переподключитесь для применения порта',
   );
 
   static AxisStrings zh = AxisStrings(
@@ -437,6 +471,20 @@ class AxisStrings {
     rulesValidSummary: '条有效规则',
     rulesIssuesSummary: '个错误',
     rulesLineLabel: '行',
+    dnsPresetsLabel: 'DNS 预设',
+    flushDnsCache: '清除 DNS 缓存',
+    dnsCacheFlushed: 'Fake-IP DNS 缓存已清除',
+    dnsCacheFlushFailed: '清除 DNS 缓存失败',
+    advancedNetwork: '高级网络',
+    allowLanTitle: '允许局域网连接',
+    allowLanDesc: '向同一 Wi-Fi/局域网设备共享本地代理',
+    lanShareUrlCopied: '局域网代理地址已复制',
+    lanNoIpFound: '未检测到局域网 IP',
+    ipv6Title: 'IPv6 支持',
+    ipv6Desc: '在 Mihomo 核心中启用 IPv6 路由',
+    mixedPortLabel: '混合端口 (HTTP/SOCKS5)',
+    mixedPortInvalid: '端口范围需在 1024–65535 之间',
+    restartToApplyPort: '重新连接以应用新端口',
   );
 
   static AxisStrings of(String? lang) => switch (lang) {

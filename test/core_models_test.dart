@@ -25,8 +25,27 @@ void main() {
       expect(settings.dnsPrimary, '1.1.1.1');
       expect(settings.dnsSecondary, '8.8.8.8');
       expect(settings.routingRules, isEmpty);
+      expect(settings.routingMode, 'rule');
+      expect(settings.allowLan, isFalse);
+      expect(settings.ipv6, isFalse);
+      expect(settings.mixedPort, 2080);
       expect(settings.splitTunnelMode, 'off');
       expect(settings.splitTunnelItems, isEmpty);
+    });
+
+    test('copyWith updates targeted fields cleanly', () {
+      const base = CoreSettings();
+      final next = base.copyWith(
+        routingMode: 'global',
+        allowLan: true,
+        ipv6: true,
+        mixedPort: 7890,
+      );
+      expect(next.routingMode, 'global');
+      expect(next.allowLan, isTrue);
+      expect(next.ipv6, isTrue);
+      expect(next.mixedPort, 7890);
+      expect(next.dnsPrimary, base.dnsPrimary);
     });
   });
 

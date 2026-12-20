@@ -156,9 +156,9 @@ class WindowsAxisPlatform extends AxisPlatform {
   }
 
   @override
-  Future<bool> onAfterCoreStarted(String mode) async {
+  Future<bool> onAfterCoreStarted(String mode, {int mixedPort = 2080}) async {
     if (mode == 'Системный прокси') {
-      await _setWindowsSystemProxy(enabled: true);
+      await _setWindowsSystemProxy(enabled: true, mixedPort: mixedPort);
     } else if (_systemProxyEnabled) {
       await _setWindowsSystemProxy(enabled: false);
     }
@@ -173,14 +173,17 @@ class WindowsAxisPlatform extends AxisPlatform {
   }
 
   @override
-  Future<void> cleanupStaleProxy(Future<bool> Function() isPortOpen) async {
+  Future<void> cleanupStaleProxy(
+    Future<bool> Function() isPortOpen, {
+    int mixedPort = 2080,
+  }) async {
     if (isCoreRunning) return;
     try {
       const key = r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings';
       final enableRes = await Process.run('reg', ['query', key, '/v', 'ProxyEnable']);
       final serverRes = await Process.run('reg', ['query', key, '/v', 'ProxyServer']);
       final isEnabled = enableRes.stdout.toString().contains('0x1');
-      final isAxisProxy = serverRes.stdout.toString().contains('127.0.0.1:2080');
+      final isAxisProxy = serverRes.stdout.toString().contains('127.0.0.1:$mixedPort');
       if (isEnabled && isAxisProxy) {
         if (!await isPortOpen()) {
           await _setWindowsSystemProxy(enabled: false);
@@ -215,12 +218,15 @@ class WindowsAxisPlatform extends AxisPlatform {
     }
   }
 
-  Future<void> _setWindowsSystemProxy({required bool enabled}) async {
+  Future<void> _setWindowsSystemProxy({
+    required bool enabled,
+    int mixedPort = 2080,
+  }) async {
     try {
       const key = r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings';
       if (enabled) {
         await Future.wait([
-          Process.run('reg', ['add', key, '/v', 'ProxyServer', '/t', 'REG_SZ', '/d', '127.0.0.1:2080', '/f']),
+          Process.run('reg', ['add', key, '/v', 'ProxyServer', '/t', 'REG_SZ', '/d', '127.0.0.1:$mixedPort', '/f']),
           Process.run('reg', ['add', key, '/v', 'ProxyOverride', '/t', 'REG_SZ', '/d', _proxyBypassList, '/f']),
         ]);
       }

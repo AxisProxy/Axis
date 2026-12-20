@@ -105,6 +105,9 @@ class CoreSettings {
   final String dnsSecondary;
   final String routingRules;
   final String routingMode;
+  final bool allowLan;
+  final bool ipv6;
+  final int mixedPort;
   final String splitTunnelMode;
   final List<String> splitTunnelItems;
 
@@ -115,6 +118,9 @@ class CoreSettings {
     this.dnsSecondary = '8.8.8.8',
     this.routingRules = '',
     this.routingMode = 'rule',
+    this.allowLan = false,
+    this.ipv6 = false,
+    this.mixedPort = 2080,
     this.splitTunnelMode = 'off',
     this.splitTunnelItems = const [],
   });
@@ -126,6 +132,9 @@ class CoreSettings {
     String? dnsSecondary,
     String? routingRules,
     String? routingMode,
+    bool? allowLan,
+    bool? ipv6,
+    int? mixedPort,
     String? splitTunnelMode,
     List<String>? splitTunnelItems,
   }) {
@@ -136,6 +145,9 @@ class CoreSettings {
       dnsSecondary: dnsSecondary ?? this.dnsSecondary,
       routingRules: routingRules ?? this.routingRules,
       routingMode: routingMode ?? this.routingMode,
+      allowLan: allowLan ?? this.allowLan,
+      ipv6: ipv6 ?? this.ipv6,
+      mixedPort: mixedPort ?? this.mixedPort,
       splitTunnelMode: splitTunnelMode ?? this.splitTunnelMode,
       splitTunnelItems: splitTunnelItems ?? this.splitTunnelItems,
     );
@@ -224,6 +236,10 @@ class CoreService {
   String? get selectedServerName => _selectedServerName;
   String? get activeSubscriptionId => _activeSubscriptionId;
   bool get isRunning => _platform.isCoreRunning;
+  // Android VpnService (hev-socks5-tunnel) hardcodes SOCKS5 port 2080, so
+  // custom mixed-port is only active on platforms with proxy modes (Windows).
+  int get effectiveMixedPort =>
+      _platform.supportsProxyModes ? settings.mixedPort.clamp(1024, 65535) : 2080;
   Map<String, String> get selectorSelections => Map.unmodifiable(_selectorSelections);
 
   void applyActiveSubscriptionId(String? id) {
@@ -299,12 +315,15 @@ class CoreService {
     }
     final ready = await _startMihomoProcess();
     if (!ready) {
-      debugPrint("Mihomo не запустился или не открыл порт 2080");
+      debugPrint("Mihomo не запустился или не открыл порт $effectiveMixedPort");
       await _killMihomoProcesses();
       await _platform.onAfterCoreStopped();
       return false;
     }
-    final postOk = await _platform.onAfterCoreStarted(currentMode);
+    final postOk = await _platform.onAfterCoreStarted(
+      currentMode,
+      mixedPort: effectiveMixedPort,
+    );
     if (!postOk) {
       debugPrint("Не удалось активировать системный VPN/прокси");
       await _killMihomoProcesses();
@@ -392,8 +411,11 @@ class CoreService {
         await Future.delayed(const Duration(milliseconds: 500));
         if (!_manualStopping) {
           final restarted = await _startMihomoProcess();
-          final postOk =
-              restarted && await _platform.onAfterCoreStarted(currentMode);
+          final postOk = restarted &&
+              await _platform.onAfterCoreStarted(
+                currentMode,
+                mixedPort: effectiveMixedPort,
+              );
           if (postOk) {
             debugPrint("Mihomo успешно перезапущен ($_restartAttempts/2)");
             return;
@@ -520,12 +542,13 @@ $groupItems''';
     }
 
     final normalizedMode = _normalizeRoutingMode(settings.routingMode);
+    final mixedPort = effectiveMixedPort;
     final String configContent = '''
-mixed-port: 2080
-allow-lan: false
+mixed-port: $mixedPort
+allow-lan: ${settings.allowLan}
 mode: $normalizedMode
 log-level: info
-ipv6: false
+ipv6: ${settings.ipv6}
 external-controller: 127.0.0.1:9090
 
 tcp-fast-open: true
@@ -688,7 +711,7 @@ JSON.stringify(__axisRes);
 
       final out = Map<String, dynamic>.from(res.config!);
       // Поля, управляемые настройками приложения, всегда сохраняют свои значения.
-      out['mixed-port'] = 2080;
+      out['mixed-port'] = effectiveMixedPort;
       out['external-controller'] = '127.0.0.1:9090';
       if (useTun) {
         out['tun'] = {
@@ -1964,7 +1987,7 @@ $items''';
   Future<IpInfo?> _fetchIpInfoViaLocalProxy() async {
     final client = HttpClient();
     try {
-      client.findProxy = (uri) => "PROXY 127.0.0.1:2080";
+      client.findProxy = (uri) => "PROXY 127.0.0.1:$effectiveMixedPort";
       client.connectionTimeout = const Duration(seconds: 4);
       final geoApis = <Uri>[
         Uri.parse('https://ipwho.is/'),
@@ -2213,7 +2236,11 @@ $items''';
     while (stopwatch.elapsed < timeout) {
       if (!_platform.isCoreRunning) return false;
       try {
-        final socket = await Socket.connect('127.0.0.1', 2080, timeout: const Duration(milliseconds: 200));
+        final socket = await Socket.connect(
+          '127.0.0.1',
+          effectiveMixedPort,
+          timeout: const Duration(milliseconds: 200),
+        );
         socket.destroy();
         return true;
       } catch (_) {
@@ -2225,6 +2252,7 @@ $items''';
 
   Future<void> cleanupStaleSystemProxy() => _platform.cleanupStaleProxy(
         () => _waitForProxyReady(timeout: const Duration(milliseconds: 250)),
+        mixedPort: effectiveMixedPort,
       );
 
   /// Возвращает список селекторов Mihomo: при запущенном ядре — живое состояние
@@ -2386,22 +2414,51 @@ $items''';
 
   String _normalizeRoutingMode(String? mode) => normalizeRoutingMode(mode);
 
-  Future<bool> setRoutingMode(String mode) async {
-    final normalized = normalizeRoutingMode(mode);
-    settings = settings.copyWith(routingMode: normalized);
+  Future<bool> patchRuntimeConfig(Map<String, dynamic> patch) async {
     if (!isRunning) return true;
     try {
       final res = await http
           .patch(
             Uri.parse('$_controllerBaseUrl/configs'),
             headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'mode': normalized}),
+            body: jsonEncode(patch),
           )
           .timeout(const Duration(seconds: 3));
       return res.statusCode >= 200 && res.statusCode < 300;
     } catch (e) {
-      debugPrint('setRoutingMode failed: $e');
+      debugPrint('patchRuntimeConfig failed: $e');
       return false;
+    }
+  }
+
+  Future<bool> setRoutingMode(String mode) async {
+    final normalized = normalizeRoutingMode(mode);
+    settings = settings.copyWith(routingMode: normalized);
+    return patchRuntimeConfig({'mode': normalized});
+  }
+
+  Future<List<String>> getLocalLanIps() async {
+    try {
+      final interfaces = await NetworkInterface.list(
+        type: InternetAddressType.IPv4,
+        includeLoopback: false,
+      );
+      final ips = <String>{};
+      for (final iface in interfaces) {
+        for (final addr in iface.addresses) {
+          final ip = addr.address.trim();
+          if (ip.isEmpty ||
+              ip.startsWith('127.') ||
+              ip.startsWith('169.254.')) {
+            continue;
+          }
+          ips.add(ip);
+        }
+      }
+      return ips.toList()..sort();
+    } catch (e) {
+      debugPrint('getLocalLanIps failed: $e');
+      return const [];
     }
   }
 

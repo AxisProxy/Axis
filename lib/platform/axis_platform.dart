@@ -59,7 +59,7 @@ abstract class AxisPlatform {
   bool get isCoreRunning;
 
   /// Действия после старта ядра (системный прокси на Windows, VpnService на Android).
-  Future<bool> onAfterCoreStarted(String mode);
+  Future<bool> onAfterCoreStarted(String mode, {int mixedPort = 2080});
 
   /// Действия при остановке ядра (сброс системного прокси или остановка VpnService).
   Future<void> onAfterCoreStopped();
@@ -99,7 +99,10 @@ abstract class AxisPlatform {
   Future<void> updateSplitTunnelConfig(String mode, List<String> items) async {}
 
   /// Очистка зависшего системного прокси при старте (Windows).
-  Future<void> cleanupStaleProxy(Future<bool> Function() isPortOpen) async {}
+  Future<void> cleanupStaleProxy(
+    Future<bool> Function() isPortOpen, {
+    int mixedPort = 2080,
+  }) async {}
 
   /// Служба Windows (`AxisService`).
   Future<bool> isServiceAvailable() async => true;

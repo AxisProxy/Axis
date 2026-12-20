@@ -18,6 +18,7 @@ import 'updater_service.dart';
 import 'platform/axis_platform.dart';
 import 'theme/m3_theme.dart';
 import 'theme/m3_tokens.dart';
+import 'services/dns_presets.dart';
 import 'widgets/axis_expressive.dart';
 import 'widgets/routing_rules_dialog.dart';
 
@@ -71,6 +72,9 @@ class _AxisAppState extends State<AxisApp> {
   List<String> _favorites = [];
   String _routingRules = '';
   String _routingMode = 'rule';
+  bool _allowLan = false;
+  bool _ipv6 = false;
+  int _mixedPort = 2080;
   String _splitTunnelMode = 'off';
   List<String> _splitTunnelItems = [];
   String? _activeSubscriptionId;
@@ -135,6 +139,10 @@ class _AxisAppState extends State<AxisApp> {
           _routingMode = CoreService.normalizeRoutingMode(
             data['routingMode']?.toString(),
           );
+          _allowLan = data['allowLan'] == true;
+          _ipv6 = data['ipv6'] == true;
+          final rawPort = (data['mixedPort'] as num?)?.toInt() ?? 2080;
+          _mixedPort = (rawPort >= 1024 && rawPort <= 65535) ? rawPort : 2080;
           _splitTunnelMode = (data['splitTunnelMode'] ?? 'off').toString();
           _splitTunnelItems = List<String>.from(data['splitTunnelItems'] ?? []);
           _activeSubscriptionId = data['activeSubscriptionId'];
@@ -182,6 +190,9 @@ class _AxisAppState extends State<AxisApp> {
         'favorites': _favorites,
         'routingRules': _routingRules,
         'routingMode': _routingMode,
+        'allowLan': _allowLan,
+        'ipv6': _ipv6,
+        'mixedPort': _mixedPort,
         'splitTunnelMode': _splitTunnelMode,
         'splitTunnelItems': _splitTunnelItems,
         'activeSubscriptionId': _activeSubscriptionId,
@@ -286,6 +297,9 @@ class _AxisAppState extends State<AxisApp> {
           'favorites': _favorites,
           'routingRules': _routingRules,
           'routingMode': _routingMode,
+          'allowLan': _allowLan,
+          'ipv6': _ipv6,
+          'mixedPort': _mixedPort,
           'splitTunnelMode': _splitTunnelMode,
           'splitTunnelItems': _splitTunnelItems,
           'activeSubscriptionId': _activeSubscriptionId,
@@ -329,6 +343,18 @@ class _AxisAppState extends State<AxisApp> {
               _routingMode = CoreService.normalizeRoutingMode(
                 newConfig['routingMode']?.toString(),
               );
+            }
+            if (newConfig.containsKey('allowLan')) {
+              _allowLan = newConfig['allowLan'] == true;
+            }
+            if (newConfig.containsKey('ipv6')) {
+              _ipv6 = newConfig['ipv6'] == true;
+            }
+            if (newConfig.containsKey('mixedPort')) {
+              final rawPort = (newConfig['mixedPort'] as num?)?.toInt();
+              if (rawPort != null && rawPort >= 1024 && rawPort <= 65535) {
+                _mixedPort = rawPort;
+              }
             }
             _splitTunnelMode =
                 (newConfig['splitTunnelMode'] ?? _splitTunnelMode).toString();
@@ -528,6 +554,8 @@ class _MainNavigationState extends State<MainNavigation>
   late final AppWindow _appWindow = AppWindow();
   final TextEditingController _dnsPrimaryController = TextEditingController();
   final TextEditingController _dnsSecondaryController = TextEditingController();
+  final TextEditingController _mixedPortController = TextEditingController();
+  Future<List<String>> _lanIpsFuture = Future.value(const <String>[]);
 
   String get _currentLang =>
       (widget.config['language'] as String?) ??
@@ -571,9 +599,14 @@ class _MainNavigationState extends State<MainNavigation>
     String? dnsSecondary,
     String? routingRules,
     String? routingMode,
+    bool? allowLan,
+    bool? ipv6,
+    int? mixedPort,
     String? splitTunnelMode,
     List<String>? splitTunnelItems,
   }) {
+    final rawPort = mixedPort ?? ((widget.config['mixedPort'] as num?)?.toInt() ?? 2080);
+    final safePort = (rawPort >= 1024 && rawPort <= 65535) ? rawPort : 2080;
     return CoreSettings(
       tunEnabled: tunEnabled ?? (widget.config['tunEnabled'] ?? false),
       customDnsEnabled:
@@ -585,6 +618,9 @@ class _MainNavigationState extends State<MainNavigation>
       routingMode: CoreService.normalizeRoutingMode(
         routingMode ?? widget.config['routingMode']?.toString(),
       ),
+      allowLan: allowLan ?? (widget.config['allowLan'] == true),
+      ipv6: ipv6 ?? (widget.config['ipv6'] == true),
+      mixedPort: safePort,
       splitTunnelMode:
           splitTunnelMode ??
           (widget.config['splitTunnelMode'] ?? 'off').toString(),
@@ -635,6 +671,11 @@ class _MainNavigationState extends State<MainNavigation>
     if (_dnsSecondaryController.text != nextSecondary) {
       _dnsSecondaryController.text = nextSecondary;
     }
+    final nextPort = ((widget.config['mixedPort'] as num?)?.toInt() ?? 2080)
+        .toString();
+    if (_mixedPortController.text != nextPort) {
+      _mixedPortController.text = nextPort;
+    }
     _coreService.applySettings(_buildCoreSettings());
     _coreService.applyActiveSubscriptionId(
       widget.config['activeSubscriptionId'] as String?,
@@ -647,12 +688,23 @@ class _MainNavigationState extends State<MainNavigation>
     }
   }
 
+  bool _lanIpsLoaded = false;
+
+  void _ensureLanIpsLoaded() {
+    if (_lanIpsLoaded) return;
+    _lanIpsLoaded = true;
+    _lanIpsFuture = _coreService.getLocalLanIps();
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _coreService.onUnexpectedStop = _handleUnexpectedDisconnect;
     _syncFromWidgetConfig();
+    if (widget.config['allowLan'] == true) {
+      _ensureLanIpsLoaded();
+    }
     _reloadServersData();
     _startAutoUpdateTask();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -676,6 +728,7 @@ class _MainNavigationState extends State<MainNavigation>
     _proxySearchNotifier.dispose();
     _dnsPrimaryController.dispose();
     _dnsSecondaryController.dispose();
+    _mixedPortController.dispose();
     super.dispose();
   }
 
@@ -4690,10 +4743,82 @@ function main(config, profileName) {
               onChanged: (v) =>
                   _emitConfigChange({...widget.config, 'dnsSecondary': v}),
             ),
+            const SizedBox(height: 14),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                s.dnsPresetsLabel,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: DnsPresets.all.map((preset) {
+                  final selected =
+                      (widget.config['customDnsEnabled'] == true) &&
+                      preset.matches(
+                        _dnsPrimaryController.text,
+                        _dnsSecondaryController.text,
+                      );
+                  return FilterChip(
+                    label: Text(preset.label),
+                    selected: selected,
+                    onSelected: (_) {
+                      _dnsPrimaryController.text = preset.primary;
+                      _dnsSecondaryController.text = preset.secondary;
+                      _coreService.applySettings(
+                        _buildCoreSettings(
+                          customDnsEnabled: true,
+                          dnsPrimary: preset.primary,
+                          dnsSecondary: preset.secondary,
+                        ),
+                      );
+                      _emitConfigChange({
+                        ...widget.config,
+                        'customDnsEnabled': true,
+                        'dnsPrimary': preset.primary,
+                        'dnsSecondary': preset.secondary,
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonalIcon(
+                onPressed: _isConnected
+                    ? () async {
+                        final ok = await _coreService.flushFakeIpCache();
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              ok ? s.dnsCacheFlushed : s.dnsCacheFlushFailed,
+                            ),
+                          ),
+                        );
+                      }
+                    : null,
+                icon: const Icon(Icons.cleaning_services_rounded, size: 18),
+                label: Text(s.flushDnsCache),
+              ),
+            ),
           ],
         ),
       ),
     ),
+    const SizedBox(height: 28),
+    _sectionHeader(s.advancedNetwork, cs),
+    _advancedNetworkCard(cs),
     const SizedBox(height: 28),
     _sectionHeader(s.pingMode, cs),
     Card(
@@ -5247,6 +5372,248 @@ function main(config, profileName) {
           );
         },
       ),
+    );
+  }
+
+  Widget _advancedNetworkCard(ColorScheme cs) {
+    final allowLan = widget.config['allowLan'] == true;
+    final ipv6 = widget.config['ipv6'] == true;
+    final effectivePort = _coreService.effectiveMixedPort;
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.wifi_tethering_rounded),
+              title: Text(
+                s.allowLanTitle,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              subtitle: Text(
+                s.allowLanDesc,
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+              ),
+              value: allowLan,
+              onChanged: (v) async {
+                if (v) {
+                  _lanIpsLoaded = true;
+                  _lanIpsFuture = _coreService.getLocalLanIps();
+                }
+                _coreService.applySettings(_buildCoreSettings(allowLan: v));
+                _emitConfigChange({...widget.config, 'allowLan': v});
+                if (_isConnected) {
+                  await _coreService.patchRuntimeConfig({'allow-lan': v});
+                }
+              },
+            ),
+            if (allowLan) ...[
+              const SizedBox(height: 8),
+              FutureBuilder<List<String>>(
+                future: _lanIpsFuture,
+                builder: (ctx, snap) {
+                  final ips = snap.data ?? const <String>[];
+                  final primaryIp = ips.isNotEmpty ? ips.first : null;
+                  final shareUrl = primaryIp != null
+                      ? 'http://$primaryIp:$effectivePort'
+                      : null;
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerHigh,
+                      borderRadius: MdShape.mediumRadius,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.lan_rounded,
+                          size: 18,
+                          color: cs.primary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            shareUrl ?? s.lanNoIpFound,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: _monoFontFamily,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: shareUrl != null
+                                  ? cs.onSurface
+                                  : cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        if (shareUrl != null) ...[
+                          IconButton(
+                            tooltip: s.copyLink,
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 18,
+                            onPressed: () {
+                              Clipboard.setData(ClipboardData(text: shareUrl));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(s.lanShareUrlCopied)),
+                              );
+                            },
+                            icon: const Icon(Icons.copy_rounded),
+                          ),
+                          IconButton(
+                            tooltip: s.qrCode,
+                            visualDensity: VisualDensity.compact,
+                            iconSize: 18,
+                            onPressed: () => _showLanShareQrDialog(shareUrl),
+                            icon: const Icon(Icons.qr_code_rounded),
+                          ),
+                        ],
+                        IconButton(
+                          tooltip: s.refreshIp,
+                          visualDensity: VisualDensity.compact,
+                          iconSize: 18,
+                          onPressed: () {
+                            setState(() {
+                              _lanIpsFuture = _coreService.getLocalLanIps();
+                            });
+                            _settingsPageRefresh?.call();
+                          },
+                          icon: const Icon(Icons.refresh_rounded),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
+            const Divider(height: 24),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.looks_6_outlined),
+              title: Text(
+                s.ipv6Title,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+              subtitle: Text(
+                s.ipv6Desc,
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+              ),
+              value: ipv6,
+              onChanged: (v) {
+                _coreService.applySettings(_buildCoreSettings(ipv6: v));
+                _emitConfigChange({...widget.config, 'ipv6': v});
+              },
+            ),
+            if (_platform.supportsProxyModes) ...[
+              const Divider(height: 24),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _mixedPortController,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        labelText: s.mixedPortLabel,
+                        prefixIcon: const Icon(Icons.settings_ethernet_rounded),
+                        isDense: true,
+                        border: const OutlineInputBorder(),
+                      ),
+                      onSubmitted: (_) => _saveMixedPort(),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton.tonal(
+                    onPressed: _saveMixedPort,
+                    child: Text(s.save),
+                  ),
+                ],
+              ),
+              if (_isConnected) ...[
+                const SizedBox(height: 6),
+                Text(
+                  s.restartToApplyPort,
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _saveMixedPort() {
+    final parsed = int.tryParse(_mixedPortController.text.trim());
+    if (parsed == null || parsed < 1024 || parsed > 65535) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.mixedPortInvalid)),
+      );
+      return;
+    }
+    _coreService.applySettings(_buildCoreSettings(mixedPort: parsed));
+    _emitConfigChange({...widget.config, 'mixedPort': parsed});
+    _settingsPageRefresh?.call();
+  }
+
+  void _showLanShareQrDialog(String shareUrl) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: MdShape.extraLargeRadius),
+          title: Text(s.allowLanTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: MdShape.largeRadius,
+                ),
+                child: QrImageView(
+                  data: shareUrl,
+                  size: 200,
+                ),
+              ),
+              const SizedBox(height: 12),
+              SelectableText(
+                shareUrl,
+                style: TextStyle(
+                  fontFamily: _monoFontFamily,
+                  color: cs.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: shareUrl));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(s.lanShareUrlCopied)),
+                );
+              },
+              child: Text(s.copyLink),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(s.ok),
+            ),
+          ],
+        );
+      },
     );
   }
 
